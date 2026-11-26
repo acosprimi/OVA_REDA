@@ -1,0 +1,21 @@
+# dependencias y caché
+node_modules/
+.vite/
+.cache/
+.parcel-cache/
+.eslintcache
+*.tsbuildinfo
+# compilación y empaquetado
+dist/
+dist-ssr/
+SinuQuest.zip
+# registros y temporales
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
+.env
+.env.*
+coverage/

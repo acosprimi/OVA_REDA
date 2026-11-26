@@ -1,0 +1,76 @@
+@import "tailwindcss";
+
+:root {
+  --deep: #122d30;
+  --leaf: #537b46;
+  --cyan: #50c8c3;
+  --amber: #e8b763;
+  --sand: #f3eee0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: var(--deep);
+  color: var(--sand);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+canvas {
+  touch-action: none;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 1.5rem;
+  padding: 0 0.35rem;
+  border-radius: 0.3rem;
+  background: var(--sand);
+  color: var(--deep);
+  font-weight: 700;
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+button:focus-visible,
+input:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Los paneles de actividad hacen scroll interno en pantallas pequeñas */
+.panel {
+  scrollbar-width: thin;
+  scrollbar-color: var(--cyan) transparent;
+}

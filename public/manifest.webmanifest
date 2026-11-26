@@ -1,0 +1,13 @@
+{
+  "name": "Sinú Quest: La ruta de los datos",
+  "short_name": "Sinú Quest",
+  "description": "Videojuego educativo 3D para interpretar gráficas de líneas con datos simulados del nivel de un río.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#122D30",
+  "theme_color": "#122D30",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
