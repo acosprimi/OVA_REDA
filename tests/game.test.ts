@@ -25,7 +25,10 @@ const run = async () => {
   await game.init(canvas, (p) => steps.push(p));
   assert.equal(steps[steps.length - 1], 100); assert.ok(steps.every((v, i) => i === 0 || v >= steps[i - 1]), 'progreso de carga real y monótono');
   game.begin(true);
+  assert.equal(state.getState().mode, 'intro', 'V2: una partida nueva empieza con la introducción');
+  game.skipIntro();
   assert.equal(state.getState().mode, 'walking');
+  assert.ok(state.getState().progress.introDone);
   const frame = (n: number) => { for (let i = 0; i < n; i++) (game.engine.updaters as any).forEach((u: any) => u(1 / 60, (game.engine.time += 1 / 60))); };
   frame(30);
   assert.ok(game.zones.has(0) && game.zones.has(1), 'zonas S1 y S2 cargadas progresivamente'); assert.ok(!game.zones.has(3), 'S4 no cargada aún');
@@ -57,7 +60,7 @@ const run = async () => {
   assert.equal(state.getState().mode, 'walking', 'no se puede subir con la estación incompleta');
 
   // completar S1 → subir → conducir
-  for (const id of ['s1_sensor', 's1_ruler', 's1_records', 's1_terminal']) { state.recordCheck(id, true); state.markDone(id); }
+  for (const id of ['s1_diag', 's1_sensor', 's1_ruler', 's1_records', 's1_terminal']) { state.recordCheck(id, true); state.markDone(id); }
   frame(5); assert.equal(state.getState().progress.unlocked, 1);
   game.input.pulse('board'); frame(3); assert.equal(state.getState().mode, 'driving');
   const stops = game.mt.stops;

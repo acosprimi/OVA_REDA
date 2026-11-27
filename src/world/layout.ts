@@ -81,3 +81,7 @@ export function trackLine(x: number): { z: number; y: number } {
 }
 
 export const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+
+/** Vértices ideales del riel matemático: separación horizontal constante y escala vertical uniforme. */
+export const dataRailNodes = (levels: readonly number[]) =>
+  levels.map((cm, i) => ({ x: CIRCUIT.x0 + i * CIRCUIT.spacing, y: circuitY(cm), z: CIRCUIT.z }));

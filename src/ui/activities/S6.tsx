@@ -1,6 +1,7 @@
-import { useState } from 'react';
-import { CLAIM, DAYS, OFFICIAL_CM, fmtM } from '../../data/riverData';
-import { closePanel, computeReport, markDone, patchProgress, recordCheck, say, setState, useStore, GRADED, isDone, CHALLENGES, resetProgress, stationComplete } from '../../core/state';
+import { useEffect, useState } from 'react';
+import { CLAIM, DAYS, OFFICIAL_CM, fmtM, weekSummary } from '../../data/riverData';
+import { LEVEL_LABEL } from '../../data/assessment';
+import { getState, closePanel, computeReport, markDone, patchProgress, recordCheck, say, setState, useStore, GRADED, isDone, CHALLENGES, resetProgress, stationComplete } from '../../core/state';
 import { audio } from '../../audio/audio';
 import { Btn, Choice, Feedback, Hints, Icon, LineGraph, Shell } from '../components';
 import { game } from '../../game/game';
@@ -90,11 +91,21 @@ export function ReportBody({ compact = false }: { compact?: boolean }) {
   return (
     <div className="space-y-4">
       <div className="grid sm:grid-cols-3 gap-3 text-center">
-        <div className="rounded-xl bg-black/30 p-3"><div className="text-3xl font-black text-[#E8B763]">{r.rank}</div><div className="text-sm">Rango</div></div>
-        <div className="rounded-xl bg-black/30 p-3"><div className="text-3xl font-black text-[#50C8C3]">{r.performance}%</div><div className="text-sm">Desempeño matemático (exactitud de {r.total} actividades)</div></div>
-        <div className="rounded-xl bg-black/30 p-3"><div className="text-3xl font-black">{r.doneCount}/{r.total}</div><div className="text-sm">Actividades completadas</div></div>
+        <div className="rounded-xl bg-black/30 p-3"><div className="text-2xl font-black text-[#E8B763]">{r.status}</div><div className="text-sm">Estado de la expedición</div></div>
+        <div className="rounded-xl bg-black/30 p-3"><div className="text-3xl font-black text-[#50C8C3]">{r.firstTry.clean}/{r.firstTry.done}</div><div className="text-sm">Actividades cerradas sin error previo (precisión al primer intento)</div></div>
+        <div className="rounded-xl bg-black/30 p-3"><div className="text-3xl font-black">{r.doneCount}/{r.total}</div><div className="text-sm">Actividades completadas · {r.retries} reintentos · {r.hints} pistas</div></div>
       </div>
-      <p className="text-sm text-[#F3EEE0]/75">{r.rankNote}</p>
+      <p className="text-sm text-[#F3EEE0]/75">{r.statusNote} El porcentaje de intentos correctos no es lo mismo que dominar una habilidad.</p>
+      <section>
+        <h3 className="font-bold text-[#E8B763] mb-1">Diagnóstico inicial y verificación final</h3>
+        {r.diag.rows.length === 0 ? <p className="text-sm">Aún no hay datos: completa el diagnóstico de la Base Sinú y la verificación del Observatorio.</p> : (
+          <div className="overflow-x-auto"><table className="w-full text-left text-sm border-collapse">
+            <thead><tr className="border-b border-white/30"><th className="py-1">Habilidad</th><th>Punto de partida</th><th>Verificación final</th><th>Lectura</th></tr></thead>
+            <tbody>{r.diag.rows.map((x) => <tr key={x.skill} className="border-b border-white/10"><td className="py-1">{x.name}</td><td>{x.pre ? LEVEL_LABEL[x.pre] : '—'}</td><td>{x.post ? LEVEL_LABEL[x.post] : '—'}</td><td>{x.change}</td></tr>)}</tbody>
+          </table></div>
+        )}
+        <p className="text-sm mt-1">Retos acertados al primer intento: diagnóstico <strong>{r.diag.preDone ? `${r.diag.preFirst}/4` : '—'}</strong> · verificación final <strong>{r.diag.postDone ? `${r.diag.postFirst}/4` : '—'}</strong>. Son evidencia de una sesión, no una calificación.</p>
+      </section>
       <section>
         <h3 className="font-bold text-[#E8B763] mb-1">Desafíos de calibración</h3>
         <table className="w-full text-left text-sm border-collapse">
@@ -108,12 +119,12 @@ export function ReportBody({ compact = false }: { compact?: boolean }) {
         <p className="text-sm mt-1">Correctos al primer intento: <strong>{r.challengeFirstTry}/5</strong> · Reintentos totales: <strong>{r.retries}</strong> · Pistas usadas: <strong>{r.hints}</strong></p>
       </section>
       <section>
-        <h3 className="font-bold text-[#E8B763] mb-1">Habilidades</h3>
+        <h3 className="font-bold text-[#E8B763] mb-1">Comprobaciones correctas por habilidad (descriptivo)</h3>
         <ul className="space-y-1.5">
           {r.skills.map((s) => (
             <li key={s.id} className="flex items-center gap-3">
               <div className="flex-1"><div className="text-sm">{s.name}</div><div className="h-2 rounded bg-white/15 overflow-hidden"><div className="h-full bg-[#50C8C3]" style={{ width: `${s.accuracy ?? 0}%` }} /></div></div>
-              <span className="w-28 text-right text-sm">{s.accuracy === null ? 'sin datos' : `${s.accuracy}% exactitud`}</span>
+              <span className="w-28 text-right text-sm">{s.accuracy === null ? 'sin datos' : `${s.accuracy}% de comprobaciones`}</span>
               {s.reinforce && <span className="text-xs px-2 py-0.5 rounded bg-[#ff9a6a] text-[#3a1204] font-bold">Reforzar</span>}
             </li>
           ))}
@@ -134,7 +145,7 @@ export function ReportBody({ compact = false }: { compact?: boolean }) {
       )}
       <section className="text-sm">
         <h3 className="font-bold text-[#E8B763] mb-1">Aspectos por reforzar</h3>
-        {r.skills.filter((s) => s.reinforce).length === 0 ? <p>{r.doneCount === r.total ? 'Ninguno: tu exactitud fue alta en todas las habilidades.' : 'Se calculará cuando completes las actividades correspondientes.'}</p> : <ul className="list-disc pl-5">{r.skills.filter((s) => s.reinforce).map((s) => <li key={s.id}>{s.name}</li>)}</ul>}
+        {r.reinforce.length === 0 ? <p>{r.complete ? 'Ninguno según tus acciones registradas.' : 'Se calculará con tus acciones cuando completes las actividades.'}</p> : <ul className="list-disc pl-5">{r.reinforce.map((x) => <li key={x.skill}><strong>{x.name}</strong>: {x.reason}.</li>)}</ul>}
       </section>
     </div>
   );
@@ -142,13 +153,17 @@ export function ReportBody({ compact = false }: { compact?: boolean }) {
 
 export function ReportPanel() {
   const p = useStore((s) => s.progress);
-  const ready = isDone(p, 's6_claim');
+  const ready = isDone(p, 's6_claim') && isDone(p, 's6_explain') && isDone(p, 's6_post');
   const [confirm, setConfirm] = useState(false);
+  useEffect(() => {
+    const r = computeReport(getState().progress);
+    say(`Este es tu informe. Completaste ${r.doneCount} de ${r.total} actividades, con ${r.retries} reintentos y ${r.hints} pistas. Estos indicadores describen tu sesión; no son una nota definitiva.`, { topic: 'report', key: 'report-open', cooldown: 60000 });
+  }, []);
   const all = GRADED.every((id) => isDone(p, id));
   return (
     <Shell title="Informe científico final" subtitle="Aprendiendo a interpretar los niveles del río Sinú (datos simulados)" wide>
       <div className="rounded-xl bg-black/25 p-3 text-sm space-y-1">
-        <p><strong>Resumen de la semana simulada:</strong> máximo 3,6 m (viernes); mínimo 2,4 m (lunes); rango 1,2 m; variación neta +0,3 m; tres intervalos de aumento y tres de disminución; mayor incremento jueves→viernes (+0,6 m); mayor disminución sábado→domingo (−0,5 m).</p>
+        <p><strong>Resumen de la semana simulada (calculado de los datos):</strong> {weekSummary()}</p>
         <p>Estos datos son ficticios y no corresponden a mediciones reales del río Sinú.</p>
       </div>
       <ReportBody />
@@ -164,7 +179,7 @@ export function ReportPanel() {
           <div className="flex gap-2"><Btn kind="danger" onClick={() => { closePanel(); resetProgress(); game?.resetExpedition(); }}>Sí, nueva expedición</Btn><Btn onClick={() => setConfirm(false)}>Cancelar</Btn></div>
         </div>
       )}
-      {!ready && <p className="text-[#ff9a6a]">Completa la argumentación para entregar el informe. Mientras tanto ves tu avance real.</p>}
+      {!ready && <p className="text-[#ff9a6a]">Para entregar el informe completa la argumentación, tu explicación con evidencias y la verificación final. Mientras tanto ves tu avance real.</p>}
     </Shell>
   );
 }

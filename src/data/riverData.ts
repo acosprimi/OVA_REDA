@@ -205,6 +205,32 @@ export const CLAIM =
   'El río presentó una tendencia creciente durante toda la semana porque el domingo su nivel fue superior al del lunes.';
 
 export const REFERENCES = [
-  'Ministerio de Educación Nacional de Colombia. Estándares Básicos de Competencias en Matemáticas (2006): pensamiento aleatorio y sistemas de datos.',
-  'Ministerio de Educación Nacional de Colombia. Derechos Básicos de Aprendizaje de Matemáticas (versión 2).',
+  'Ministerio de Educación Nacional de Colombia (2006). Estándares Básicos de Competencias en Lenguaje, Matemáticas, Ciencias y Ciudadanas. Guía sobre lo que los estudiantes deben saber y saber hacer con lo que aprenden (pensamiento aleatorio y sistemas de datos). https://www.mineducacion.gov.co/1621/articles-116042_archivo_pdf.pdf — URL comprobada: devuelve un PDF cuyo título coincide.',
+  'Ministerio de Educación Nacional de Colombia (2016). Derechos Básicos de Aprendizaje de Matemáticas, versión 2. https://www.mineducacion.gov.co/1759/articles-340021_recurso_1.pdf — la URL devuelve un PDF oficial del MEN; el DBA concreto de grado décimo no se verificó automáticamente: confirmar antes de citarlo en un informe formal.',
 ];
+
+/* ------------------------- V2: derivados reutilizables ------------------------- */
+/** Índices de intervalos sin variación (nivel constante entre días consecutivos). */
+export const constantIntervals = (levels: readonly number[]): number[] =>
+  variations(levels).flatMap((v, i) => (v === 0 ? [i] : []));
+
+/** Tasa media (cm/día) de cada intervalo consecutivo. */
+export const consecutiveRates = (levels: readonly number[]): number[] => variations(levels).map((v) => v);
+
+/** Texto «+0,6 m» para una variación en cm. */
+export const fmtVar = (cm: number) => fmtM(cm, { sign: true });
+
+/** Resumen textual de la semana, derivado de los datos (informe, diario y retroalimentación). */
+export function weekSummary(levels: readonly number[] = OFFICIAL_CM): string {
+  const st = computeStats(levels);
+  const nm = (idx: number[]) => idx.map((i) => DAYS[i].toLowerCase()).join(' y ');
+  const inc = st.maxIncIdx === null ? '—' : `${DAYS[st.maxIncIdx].toLowerCase()}→${DAYS[st.maxIncIdx + 1].toLowerCase()} (${fmtVar(st.maxIncVal)})`;
+  const dec = st.maxDecIdx === null ? '—' : `${DAYS[st.maxDecIdx].toLowerCase()}→${DAYS[st.maxDecIdx + 1].toLowerCase()} (${fmtVar(st.maxDecVal)})`;
+  return `máximo ${fmtM(st.max)} (${nm(st.maxIdx)}); mínimo ${fmtM(st.min)} (${nm(st.minIdx)}); rango ${fmtM(st.range)}; variación neta ${fmtVar(st.net)}; ${st.inc} intervalos de aumento y ${st.dec} de disminución; mayor incremento ${inc}; mayor disminución ${dec}.`;
+}
+
+/** Texto de la afirmación final refutada: depende solo de los datos. */
+export function claimRefutation(levels: readonly number[] = OFFICIAL_CM): string {
+  const st = computeStats(levels);
+  return `Domingo > lunes solo prueba un aumento neto de ${fmtM(st.net)}. Hubo ${st.dec} intervalos de disminución, así que la tendencia no fue creciente toda la semana.`;
+}

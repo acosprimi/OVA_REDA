@@ -82,6 +82,18 @@ export function buildS1(ctx: StationCtx): StationBase {
   s.col(23, 10.4, 2.6, 2.6, 5);
   s.interact('ruler', 'Regla graduada', 20.5, 7.4, 3.2, () => openPanel('s1_ruler'), 's1_ruler', 8);
 
+  // Terminal de diagnóstico: dos depósitos de referencia y consola holográfica
+  const dg = consoleDesk(3, 0xe8b763, true);
+  s.add(dg.group, -7, 11.4, 0.2, Math.PI);
+  s.col(-7, 11.4, 3.2, 1.2, 3);
+  for (const dx of [-3.2, 3.2]) {
+    const t2 = tank(0.55, 2.4, true);
+    s.add(t2.group, -7 + dx, 11.4);
+    s.col(-7 + dx, 11.4, 1.3, 1.3, 2.4);
+  }
+  s.interact('diag', 'Terminal de diagnóstico', -7, 8.9, 3.4, () => openPanel('s1_diag'), 's1_diag', 3.6);
+  s.updaters.push((_dt, t) => (dg.mat.opacity = 0.65 + Math.sin(t * 2.3 + 1) * 0.08));
+
   // Muelle del dron
   const dock = holoDisc(1.3, 0x50c8c3);
   s.add(dock.group, -19, 8);

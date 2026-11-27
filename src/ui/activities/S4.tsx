@@ -53,7 +53,7 @@ export function LabPanel({ focus }: { focus: number | null }) {
           <button type="button" onClick={() => { setSel(null); setFb({ ok: null, text: 'Exploración libre: modifica cualquier depósito.' }); }} aria-pressed={sel === null}
             className={`w-full text-left min-h-[48px] px-3 py-2 rounded-lg border-2 ${sel === null ? 'border-[#50C8C3] bg-[#50C8C3]/15' : 'border-white/25 bg-white/5'}`}>Explorar libremente</button>
           <Btn className="w-full" onClick={restore}>Restaurar datos originales</Btn>
-          <Btn className="w-full" kind="ok" onClick={() => { closePanel(); game?.startLabRide(); }}><Icon name="play" /> Recorrer circuito modificado</Btn>
+          {game ? <Btn className="w-full" kind="ok" onClick={() => { closePanel(); game?.startLabRide(); }}><Icon name="play" /> Recorrer circuito modificado</Btn> : <p className="text-xs text-[#F3EEE0]/75">Modo accesible 2D: el recorrido en vagoneta no está disponible; usa la gráfica, las variaciones y la tabla de resultados, que contienen la misma información.</p>}
           <p className="text-xs text-[#F3EEE0]/70">Datos oficiales (no modificables): {OFFICIAL_CM.map((v) => fmtM(v, { unit: false })).join(' · ')} m</p>
         </div>
         <div className="space-y-3">

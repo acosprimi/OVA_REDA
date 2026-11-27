@@ -19,11 +19,16 @@ export interface HudData {
   reversing: boolean;
   braking: boolean;
   fps: number;
+  navName: string | null; // objetivo guiado por la ruta luminosa
+  navDist: number | null; // metros restantes por el camino (no en línea recta)
+  navOn: boolean; // la ruta está visible
+  navKind: 'walk' | 'rail' | null;
 }
 
 export const hudInit: HudData = {
   speedKmh: 0, speed01: 0, remaining: 0, legPct: 0, nextName: '', docked: false, canLeave: false, lockedMsg: null,
   prompt: null, promptKey: 'E', circuitT: null, circuitDay: null, driving: false, ride: false, auto: false, reversing: false, braking: false, fps: 60,
+  navName: null, navDist: null, navOn: false, navKind: null,
 };
 
 let hud: HudData = { ...hudInit };

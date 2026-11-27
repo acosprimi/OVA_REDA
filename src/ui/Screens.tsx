@@ -1,7 +1,9 @@
+import { voice } from '../audio/voice';
+import { VoiceStatus } from './Voice';
 import { useEffect, useState, type ReactNode } from 'react';
 import { DAYS, OFFICIAL_CM, REFERENCES, SIM_NOTICE, fmtM } from '../data/riverData';
 import {
-  JOURNAL, STATION_ITEMS, closeScreen, computeReport, getState, isDone, openPanel, openScreen, setState, stationComplete, updateSettings, useStore, GRADED, resetProgress, clearScreens, saveNow,
+  JOURNAL, STATION_ITEMS, closeScreen, computeReport, getState, isDone, openPanel, openScreen, setState, stationComplete, updateSettings, useStore, GRADED, resetProgress, clearScreens, saveNow, say,
 } from '../core/state';
 import { STATION_NAMES } from '../world/layout';
 import { audio } from '../audio/audio';
@@ -61,6 +63,7 @@ export function Menu({ onStart }: { onStart: (fresh: boolean) => void }) {
         <h1 className="text-5xl sm:text-7xl md:text-8xl font-black tracking-tight text-[#F3EEE0] drop-shadow-[0_4px_20px_rgba(0,0,0,.6)]">SINÚ <span className="text-[#E8B763]">QUEST</span></h1>
         <p className="text-xl sm:text-2xl font-semibold text-[#F3EEE0]">La ruta de los datos</p>
         <p className="max-w-xl text-[#F3EEE0]/90 text-base sm:text-lg">Aprendiendo a interpretar los niveles del río Sinú. Construye, recorre y transforma gráficas de líneas en un circuito ferroviario 3D.</p>
+        <p className="max-w-xl text-sm text-[#7ff3ee]">SINU-01 te acompaña con voz (si tu dispositivo tiene una voz en español) y con subtítulos siempre.</p>
         <div className="flex flex-col gap-3 w-full max-w-xs mt-2">
           {hasSave && webgl && <Btn kind="primary" className="!py-3 text-lg" onClick={() => onStart(false)} autoFocus>Continuar expedición</Btn>}
           {webgl && <Btn kind={hasSave ? 'ghost' : 'primary'} className="!py-3 text-lg" onClick={() => (hasSave ? setConfirm(true) : onStart(true))} autoFocus={!hasSave}>Nueva expedición</Btn>}
@@ -132,7 +135,7 @@ export function Settings() {
   const Slider = ({ label, k }: { label: string; k: 'music' | 'ambience' | 'sfx' }) => (
     <label className="flex items-center gap-3"><span className="w-40">{label}</span><input type="range" min={0} max={1} step={0.05} value={s[k]} onChange={(e) => set({ [k]: Number(e.target.value) })} className="flex-1 h-8 accent-[#50C8C3]" aria-label={label} /><span className="w-12 text-right tabular-nums">{Math.round(s[k] * 100)}%</span></label>
   );
-  const Toggle = ({ label, k, hint }: { label: string; k: 'reducedMotion' | 'bigText' | 'forceTouch'; hint?: string }) => (
+  const Toggle = ({ label, k, hint }: { label: string; k: 'reducedMotion' | 'bigText' | 'forceTouch' | 'voice' | 'subtitles'; hint?: string }) => (
     <label className="flex items-start gap-3 min-h-[44px]"><input type="checkbox" className="w-6 h-6 mt-0.5 accent-[#E8B763]" checked={s[k]} onChange={(e) => set({ [k]: e.target.checked })} /><span>{label}{hint && <span className="block text-sm text-[#F3EEE0]/70">{hint}</span>}</span></label>
   );
   return (
@@ -146,6 +149,13 @@ export function Settings() {
         <p className="text-sm text-[#F3EEE0]/75">El modo ligero reduce vegetación, sombras, agua y resolución, pero conserva todas las estaciones y actividades.</p>
       </section>
       <section className="space-y-2"><h3 className="font-bold">Audio (independiente)</h3><Slider label="Música" k="music" /><Slider label="Ambiente" k="ambience" /><Slider label="Efectos" k="sfx" /></section>
+      <section className="space-y-2"><h3 className="font-bold">Voz de SINU-01 (narración)</h3>
+        <Toggle label="Narración por voz" k="voice" hint="Si la desactivas, SINU-01 sigue hablando con subtítulos." />
+        <label className="flex items-center gap-3"><span className="w-40">Volumen de la voz</span><input type="range" min={0} max={1} step={0.05} value={s.voiceVolume} onChange={(e) => set({ voiceVolume: Number(e.target.value) })} className="flex-1 h-8 accent-[#50C8C3]" aria-label="Volumen de la voz" /><span className="w-12 text-right tabular-nums">{Math.round(s.voiceVolume * 100)}%</span></label>
+        <Toggle label="Subtítulos" k="subtitles" />
+        <div className="flex gap-2 flex-wrap"><Btn onClick={() => { voice.unlock(); void voice.say('Hola, soy SINU-01. Así sonará mi voz en esta expedición.', { force: true, topic: 'test', priority: 2 }); }}>Probar voz</Btn><Btn onClick={() => voice.clear()}>Omitir narración actual</Btn></div>
+        <VoiceStatus />
+      </section>
       <section className="space-y-2"><h3 className="font-bold">Cámara y control</h3>
         <label className="flex items-center gap-3"><span className="w-40">Sensibilidad</span><input type="range" min={0.4} max={2} step={0.1} value={s.sensitivity} onChange={(e) => set({ sensitivity: Number(e.target.value) })} className="flex-1 h-8 accent-[#50C8C3]" aria-label="Sensibilidad de cámara" /><span className="w-12 text-right">{s.sensitivity.toFixed(1)}×</span></label>
         <Toggle label="Movimiento reducido" k="reducedMotion" hint="Desactiva efectos de campo de visión y animaciones de la interfaz." />
@@ -218,7 +228,7 @@ export function ExpeditionMap() {
       <div className="grid sm:grid-cols-3 gap-3 text-sm">
         <div className="rounded-xl bg-black/25 p-3"><strong>Distancia a la siguiente estación</strong><div className="text-2xl font-black text-[#E8B763] tabular-nums">{hud.driving && !hud.ride ? `${Math.round(hud.remaining)} m` : hub ? 'No aplica (modo 2D)' : 'Se mide al conducir'}</div></div>
         <div className="rounded-xl bg-black/25 p-3"><strong>Progreso general</strong><div className="text-2xl font-black text-[#50C8C3] tabular-nums">{Math.round((reqDone / req.length) * 100)}%</div><span>{reqDone} de {req.length} actividades</span></div>
-        <div className="rounded-xl bg-black/25 p-3"><strong>Desempeño matemático</strong><div className="text-2xl font-black text-[#7ee08a] tabular-nums">{rep.doneCount ? `${rep.performance}%` : '—'}</div><span>exactitud de lo completado</span></div>
+        <div className="rounded-xl bg-black/25 p-3"><strong>Actividades completadas</strong><div className="text-2xl font-black text-[#7ee08a] tabular-nums">{rep.doneCount}/{rep.total}</div><span>{rep.firstTry.clean} sin error previo</span></div>
       </div>
       <ul className="space-y-2">
         {STATION_NAMES.map((n, i) => {
@@ -285,7 +295,7 @@ export function Help() {
     <ScreenShell title="SINU-01 · Ayuda y controles">
       <p>Estación actual: <strong>{STATION_NAMES[k]}</strong>. Actividades pendientes aquí: <strong>{pend}</strong>. Busca los marcadores flotantes (octaedro ámbar = pendiente, anillo verde = completado).</p>
       <div className="grid sm:grid-cols-2 gap-3 text-sm">
-        <div className="rounded-xl bg-black/25 p-3"><h3 className="font-bold text-[#E8B763]">Teclado y ratón</h3><ul className="space-y-1"><li><kbd>WASD</kbd>/flechas moverse · <kbd>Shift</kbd> correr</li><li>Ratón: mantén pulsado y arrastra para orientar la cámara (doble clic: mirar sin pulsar; Esc libera el puntero)</li><li><kbd>E</kbd> interactuar · <kbd>F</kbd> subir/bajar · <kbd>C</kbd> cámara</li><li>Conducir: <kbd>W</kbd> acelera, <kbd>S</kbd> frena y retrocede al detenerse</li><li><kbd>Esc</kbd> pausa · <kbd>H</kbd> ayuda</li></ul></div>
+        <div className="rounded-xl bg-black/25 p-3"><h3 className="font-bold text-[#E8B763]">Teclado y ratón</h3><ul className="space-y-1"><li><kbd>WASD</kbd>/flechas moverse · <kbd>Shift</kbd> correr</li><li><kbd>R</kbd> mostrar el camino · <kbd>J</kbd> diario</li><li>Ratón: mantén pulsado y arrastra para orientar la cámara (doble clic: mirar sin pulsar; Esc libera el puntero)</li><li><kbd>E</kbd> interactuar · <kbd>F</kbd> subir/bajar · <kbd>C</kbd> cámara</li><li>Conducir: <kbd>W</kbd> acelera, <kbd>S</kbd> frena y retrocede al detenerse</li><li><kbd>Esc</kbd> pausa · <kbd>H</kbd> ayuda</li></ul></div>
         <div className="rounded-xl bg-black/25 p-3"><h3 className="font-bold text-[#E8B763]">Pantalla táctil</h3><ul className="space-y-1"><li>Joystick: moverse · botón Correr</li><li>Deslizar sobre la escena: cámara</li><li>Botones: Interactuar, Subir/Bajar, Cámara, Pausa</li><li>Conducción: Acelerar / Frenar / Automático</li></ul></div>
       </div>
       <p className="text-sm">Las pistas de cada actividad se piden dentro del panel con «Pedir pista». Puedes repetir cualquier estación completada desde el mapa.</p>
@@ -296,15 +306,18 @@ export function Help() {
 
 /* ------------------------------------- Modo accesible 2D ------------------------------------- */
 const HUB: { k: number; items: { id: string; label: string; item: string }[] }[] = [
-  { k: 0, items: [{ id: 's1_sensor', label: 'Sensor de nivel', item: 's1_sensor' }, { id: 's1_ruler', label: 'Regla graduada', item: 's1_ruler' }, { id: 's1_records', label: 'Mesa de registros', item: 's1_records' }, { id: 's1_terminal', label: 'Terminal científica', item: 's1_terminal' }] },
+  { k: 0, items: [{ id: 's1_diag', label: 'Diagnóstico inicial (4 retos)', item: 's1_diag' }, { id: 's1_sensor', label: 'Sensor de nivel', item: 's1_sensor' }, { id: 's1_ruler', label: 'Regla graduada', item: 's1_ruler' }, { id: 's1_records', label: 'Mesa de registros', item: 's1_records' }, { id: 's1_terminal', label: 'Terminal científica', item: 's1_terminal' }] },
   { k: 1, items: [{ id: 's2_console', label: 'Consola de coordenadas (ejes y puntos)', item: 's2_points' }] },
   { k: 2, items: [{ id: 's3_scanner', label: 'Escáner de variaciones', item: 's3_extremes' }, { id: 's3_rates', label: 'Tablero de tasas', item: 's3_rate' }] },
   { k: 3, items: [{ id: 's4_lab', label: 'Laboratorio y experimentos', item: 's4_e5' }] },
   { k: 4, items: [1, 2, 3, 4, 5].map((n) => ({ id: `s5_c${n}`, label: `Desafío ${n}`, item: `s5_c${n}` })) },
-  { k: 5, items: [{ id: 's6_claim', label: 'Argumentación', item: 's6_claim' }, { id: 's6_report', label: 'Informe final', item: 's6_report' }] },
+  { k: 5, items: [{ id: 's6_claim', label: 'Argumentación', item: 's6_claim' }, { id: 's6_explain', label: 'Informe argumentado', item: 's6_explain' }, { id: 's6_post', label: 'Verificación final', item: 's6_post' }, { id: 's6_report', label: 'Informe final', item: 's6_report' }] },
 ];
 export function Hub() {
   const p = useStore((s) => s.progress);
+  useEffect(() => {
+    say('Bienvenido al modo accesible. Empieza por el diagnóstico inicial de la Base Sinú: no tiene nota y me ayuda a acompañarte. Todo lo que digo también aparece en texto.', { key: 'hub-welcome', cooldown: 300000, topic: 'hub' });
+  }, []);
   const rep = computeReport(p);
   return (
     <div className="absolute inset-0 z-30 overflow-y-auto bg-[#0b2326] text-[#F3EEE0]">
@@ -313,7 +326,7 @@ export function Hub() {
           <div><h1 className="text-2xl sm:text-3xl font-black text-[#E8B763]">Modo accesible 2D</h1><p className="text-sm text-[#F3EEE0]/80">Todas las actividades sin conducir ni caminar. Tu progreso es el mismo del juego 3D.</p></div>
           <div className="flex gap-2 flex-wrap"><Btn onClick={() => openScreen('journal')}><Icon name="book" /> Diario</Btn><Btn onClick={() => openScreen('settings')}><Icon name="gear" /> Ajustes</Btn><Btn onClick={() => openScreen('map')}><Icon name="map" /> Mapa</Btn><Btn kind="primary" onClick={() => setState({ screen: null })}>Volver al menú</Btn></div>
         </header>
-        <p className="text-sm">Desempeño matemático actual: <strong>{rep.doneCount ? `${rep.performance}%` : 'sin datos'}</strong> · Actividades: <strong>{rep.doneCount}/{rep.total}</strong></p>
+        <p className="text-sm">Actividades completadas: <strong>{rep.doneCount}/{rep.total}</strong> · cerradas sin error previo: <strong>{rep.firstTry.clean}/{rep.firstTry.done}</strong></p>
         {HUB.map(({ k, items }) => {
           const unlocked = k <= p.unlocked;
           return (

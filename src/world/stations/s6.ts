@@ -49,9 +49,19 @@ export function buildS6(ctx: StationCtx): StationBase {
   s.add(rep.group, 14, 12, 0, Math.PI);
   s.col(14, 12, 3.2, 1.2, 3);
   s.interact('report', 'Informe científico final', 14, 9.8, 3.4, () => openPanel('s6_report'), 's6_report', 4);
+  const expl = consoleDesk(3, 0x7ee08a, true);
+  s.add(expl.group, -14, 18, 0, Math.PI);
+  s.col(-14, 18, 3.2, 1.2, 3);
+  s.interact('explain', 'Mesa de informe argumentado', -14, 15.8, 3.4, () => openPanel('s6_explain'), 's6_explain', 4);
+  const post = consoleDesk(3, 0x50c8c3, true);
+  s.add(post.group, 14, 18, 0, Math.PI);
+  s.col(14, 18, 3.2, 1.2, 3);
+  s.interact('post', 'Verificación final', 14, 15.8, 3.4, () => openPanel('s6_post'), 's6_post', 4);
   s.updaters.push((_d, t) => {
     claim.mat.opacity = 0.65 + Math.sin(t * 2.4) * 0.08;
     rep.mat.opacity = 0.65 + Math.sin(t * 2.1 + 1) * 0.08;
+    expl.mat.opacity = 0.65 + Math.sin(t * 2.7) * 0.08;
+    post.mat.opacity = 0.65 + Math.sin(t * 1.9 + 2) * 0.08;
   });
 
   // Mesa de mapa holográfico: recorrido de la expedición y río (escala reducida)

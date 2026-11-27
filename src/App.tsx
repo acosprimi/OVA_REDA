@@ -12,6 +12,11 @@ import { RatesPanel, ScannerPanel } from './ui/activities/S3';
 import { LabPanel } from './ui/activities/S4';
 import { C1, C2, C3, C4, C5 } from './ui/activities/S5';
 import { ClaimPanel, ReportPanel } from './ui/activities/S6';
+import { DiagPanel } from './ui/activities/Diag';
+import { ExplainPanel } from './ui/activities/S6x';
+import { voice } from './audio/voice';
+import { syncVoice } from './core/state';
+import { SubtitleBar } from './ui/Voice';
 
 function hasWebGL() {
   try {
@@ -39,6 +44,9 @@ function PanelHost({ id }: { id: string }) {
     case 's5_c3': return <C3 />;
     case 's5_c4': return <C4 />;
     case 's5_c5': return <C5 />;
+    case 's1_diag': return <DiagPanel key="pre" phase="pre" />;
+    case 's6_post': return <DiagPanel key="post" phase="post" />;
+    case 's6_explain': return <ExplainPanel />;
     case 's6_claim': return <ClaimPanel />;
     case 's6_report': return <ReportPanel />;
     default: return null;
@@ -55,6 +63,7 @@ export default function App() {
 
   useEffect(() => {
     setState({ webgl: hasWebGL() });
+    syncVoice();
     if (!localStorage.getItem('sinuquest.settings.v1')) updateSettings({ reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('sw.js').catch(() => undefined);
@@ -74,6 +83,7 @@ export default function App() {
     if (busy.current) return;
     busy.current = true;
     audio.init();
+    voice.unlock();
     audio.setVolumes(settings.music, settings.ambience, settings.sfx);
     clearScreens();
     if (fresh) resetProgress();
@@ -95,7 +105,7 @@ export default function App() {
     }
   };
 
-  const playing = mode === 'walking' || mode === 'driving' || mode === 'interacting' || mode === 'paused' || mode === 'results';
+  const playing = mode === 'intro' || mode === 'walking' || mode === 'driving' || mode === 'interacting' || mode === 'paused' || mode === 'results';
 
   return (
     <div className={`fixed inset-0 overflow-hidden bg-[#122D30] ${settings.reducedMotion ? 'reduce-motion' : ''}`}>
@@ -103,12 +113,13 @@ export default function App() {
         <canvas ref={canvasRef} className="block w-full h-full outline-none" tabIndex={-1} aria-label="Escenario 3D de Sinú Quest" />
       </div>
       {playing && <Hud />}
-      {playing && <TouchControls />}
+      {playing && mode !== 'intro' && <TouchControls />}
       {mode === 'paused' && !screen && <PauseMenu />}
       {mode === 'loading' && <Loading />}
       {mode === 'menu' && screen !== 'hub' && <Menu onStart={start} />}
       {screen === 'hub' && <Hub />}
       {panel && <PanelHost id={panel} />}
+      {panel && <SubtitleBar bottom="0.75rem" />}
       {screen === 'settings' && <Settings />}
       {screen === 'journal' && <Journal />}
       {screen === 'map' && <ExpeditionMap />}

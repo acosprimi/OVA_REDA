@@ -109,12 +109,12 @@ const run = async () => {
   assert.equal(rep.retries, 1); assert.equal(rep.hints, 1); assert.equal(rep.challengeFirstTry, 0); assert.equal(rep.challengeDone, 1);
   assert.equal(p.items.s5_c1.checks, 2);
   for (const id of state.GRADED) { state.recordCheck(id, true); state.markDone(id); }
-  state.markDone('s1_terminal'); state.markDone('s6_report');
+  for (const id of state.STATION_ITEMS.flat()) state.markDone(id); // V2: incluye diagnóstico, explicación y verificación final
   p = state.getState().progress;
   assert.equal(p.unlocked, 5, 'todas las estaciones desbloqueadas progresivamente');
   const fin = state.computeReport(p);
   assert.equal(fin.doneCount, fin.total);
-  assert.ok(fin.performance > 90 && fin.performance <= 100);
+  assert.equal(fin.firstTry.done, fin.total); assert.ok(fin.complete, 'V2: informe completo cuando todo está cerrado');
   await new Promise((r) => setTimeout(r, 400));
   assert.ok(JSON.parse(store['sinuquest.v1']).items.s5_c1.done, 'guardado en localStorage');
   state.resetProgress();

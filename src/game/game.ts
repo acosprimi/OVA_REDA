@@ -3,11 +3,11 @@ import { Engine } from '../engine/engine';
 import { Input } from '../engine/input';
 import { CameraRig } from '../engine/cameraRig';
 import { Collision } from '../engine/collision';
-import { angleDiff, damp, disposeTree } from '../engine/kit';
+import { angleDiff, damp, disposeTree, smooth } from '../engine/kit';
 import { QUALITY, resolveQuality, type QualityCfg } from '../core/config';
 import { audio } from '../audio/audio';
 import {
-  getState, setState, subscribe, patchProgress, say, stationComplete, isDone, saveNow, STATION_ITEMS, closePanel, closeScreen, openScreen,
+  getState, setState, subscribe, patchProgress, say, stationComplete, isDone, saveNow, STATION_ITEMS, closePanel, closeScreen, openScreen, TUT_STEPS,
 } from '../core/state';
 import { CIRCUIT, ST, STATION_NAMES, ZONE_X } from '../world/layout';
 import { buildRiver, buildSky, buildTerrain, terrainHeight, type RiverBuild, type TerrainBuild } from '../world/terrain';
@@ -25,6 +25,10 @@ import { buildS4 } from '../world/stations/s4';
 import { buildS5 } from '../world/stations/s5';
 import { buildS6 } from '../world/stations/s6';
 import { pushHud } from './hud';
+import { voice, getVoiceSnapshot } from '../audio/voice';
+import { NavGrid, pathLength, pointAhead, projectOnPath, type P2 } from '../engine/nav';
+import { RouteVisual } from '../world/route';
+import { STATION_INTRO, TUTORIAL, WELCOME_BACK } from '../core/narration';
 
 const BUILDERS = [buildS1, buildS2, buildS3, buildS4, buildS5, buildS6];
 
@@ -45,14 +49,6 @@ interface Drv {
   autoBrakeFlag: boolean;
 }
 
-const INTRO: string[] = [
-  'Bienvenido, soy SINU-01. Esta Base Sinú es parte de una expedición ficticia: los datos del río son simulados. Activa los cuatro instrumentos con E para abrir la salida ferroviaria.',
-  'Taller de coordenadas: ubica los siete puntos (día, nivel) en la consola. Los brazos robóticos construirán el circuito.',
-  'Circuito de variaciones: usa el escáner para analizar los seis tramos. Recuerda: variación = final − inicial.',
-  'Laboratorio hidrológico: modifica los depósitos y observa cómo cambia la gráfica. Es una simulación matemática, no un modelo físico del río.',
-  'Sector de calibración: cinco mecanismos esperan tu medición. Puedes pedir pistas cuando quieras.',
-  'Observatorio del Sinú: es hora de argumentar con datos y revisar tu informe científico.',
-];
 
 export class Game {
   engine!: Engine;
@@ -92,6 +88,30 @@ export class Game {
   private tmpD = new THREE.Vector3();
   private mouseHidden = false;
   private playedAcc = 0;
+  /* V2: ruta luminosa, intro, tutorial, dron contextual */
+  route!: RouteVisual;
+  routeOn = true;
+  navPts: P2[] | null = null;
+  navObjId = '';
+  navDist = 0;
+  navRecalc = 0;
+  navReached = false;
+  navAhead: THREE.Vector3 | null = null;
+  navTarget: THREE.Vector3 | null = null;
+  private navTimer = 0;
+  private navGrid: { key: string; grid: NavGrid } | null = null;
+  private navLastBuild = new THREE.Vector3(1e9, 0, 1e9);
+  private introRun: { cancelled: boolean } | null = null;
+  private introSeg = { a: { p: new THREE.Vector3(), l: new THREE.Vector3() }, b: { p: new THREE.Vector3(), l: new THREE.Vector3() }, t: 0, dur: 1 };
+  private introWait: { res: () => void; remain: number } | null = null;
+  private introDroneTarget = new THREE.Vector3();
+  private tutAnnounced = -1;
+  private tutUsed = false;
+  private lastAct = 0;
+  private lastPos = new THREE.Vector3();
+  private boardAnim: { t: number; dur: number } | null = null;
+  private prevHeading = 0;
+  private driveLegSaid = -2;
 
   /* ------------------------------ Inicialización ------------------------------ */
   async init(canvas: HTMLCanvasElement, progress: (pct: number, label: string) => void) {
@@ -128,6 +148,8 @@ export class Game {
     sc.add(this.cart.root);
     this.drone = buildDrone();
     sc.add(this.drone.root);
+    this.route = new RouteVisual();
+    sc.add(this.route.group);
     this.sparks = new Sparks();
     sc.add(this.sparks.points);
     this.ambient = new Ambient(Math.round(110 * this.q.particles));
@@ -336,14 +358,22 @@ export class Game {
       this.lastComplete = Array.from({ length: 6 }, (_, i) => stationComplete(p, i));
     }
     this.ride = null;
+    this.boardAnim = null;
     this.input.clearFlags();
+    if (fresh) this.intro.clear();
+    this.resetNav();
+    voice.clear();
     this.travelTo(k, true);
-    setState({ tutorialStep: p.tutorialDone ? 4 : 0, perfNote: null });
-    if (!this.intro.has(k)) {
-      this.intro.add(k);
-      window.setTimeout(() => say(INTRO[k]), 900);
-    }
+    setState({ tutorialStep: p.tutorialDone ? TUT_STEPS : 0, perfNote: null });
+    this.tutAnnounced = -1;
+    Object.assign(this.input.used, { move: false, run: false, cam: false, look: false, throttle: false, brake: false });
+    this.lastAct = this.engine.time;
     this.engine.start();
+    if (!p.introDone && !getState().settings.accessible2D) this.startIntro();
+    else if (!this.intro.has(k)) {
+      this.intro.add(k);
+      window.setTimeout(() => say(k === 0 ? WELCOME_BACK : STATION_INTRO[k], { topic: 'arrival', priority: 2 }), 900);
+    }
   }
 
   travelTo(k: number, silent = false) {
@@ -366,7 +396,7 @@ export class Game {
       audio.sfx('board');
       if (!this.intro.has(k)) {
         this.intro.add(k);
-        say(INTRO[k]);
+        say(STATION_INTRO[k], { topic: 'arrival' });
       }
     }
     this.placeCart(this.main, 0);
@@ -426,8 +456,9 @@ export class Game {
     audio.sfx('board');
     this.ch.root.removeFromParent();
     this.cart.root.add(this.ch.root);
-    this.ch.root.position.set(0, 0.78, -0.25);
-    this.ch.root.rotation.set(0, 0, 0);
+    this.ch.root.position.set(-2.1, 0, -0.25);
+    this.ch.root.rotation.set(0, Math.PI / 2, 0);
+    this.boardAnim = { t: 0, dur: getState().settings.reducedMotion ? 0.01 : 0.95 };
     this.main.s = this.mt.stops[k];
     this.main.v = 0;
     this.main.autoBrakeFlag = false;
@@ -523,11 +554,15 @@ export class Game {
     if (mode !== 'walking' && mode !== 'interacting') this.updateCartBox(false);
     if (mode === 'driving') this.updateDriving(dt);
     else if (mode === 'walking') this.updateWalking(dt);
+    else if (mode === 'intro') this.updateIntro(dt);
     else this.updateIdle(dt);
 
     // personaje visible solo en tercera persona
-    this.ch.root.visible = this.rig.mode === 'third' && !this.ride;
+    this.ch.root.visible = (this.rig.mode === 'third' || mode === 'intro') && !this.ride;
     this.placeCart(this.ride ?? this.main, dt);
+    this.updateTutorial();
+    this.updateRoute(dt, t);
+    this.route.update(dt, t);
     this.updateDrone(dt, t);
 
     const focus = this.cameraFocus();
@@ -555,8 +590,10 @@ export class Game {
       } else if (mode === 'interacting' || mode === 'results') {
         if (s.panel) closePanel();
         else if (s.screen) closeScreen();
-      }
+      } else if (mode === 'intro') this.skipIntro();
     }
+    if (this.input.take('journal') && (mode === 'walking' || mode === 'driving')) openScreen('journal');
+    if (this.input.take('route') && mode === 'walking') this.showRoute();
     if (this.input.take('cam')) {
       const m = this.rig.mode === 'third' ? 'first' : 'third';
       this.rig.mode = m;
@@ -613,7 +650,10 @@ export class Game {
     this.pos.y = ST[getState().station].y;
     this.ch.root.position.copy(this.pos);
     this.ch.root.rotation.y = this.heading;
-    if (this.ch.pose(pose, dt, sp) && pose !== 'idle') audio.sfx('step');
+    const turnRate = dt > 0 ? angleDiff(this.prevHeading, this.heading) / dt : 0;
+    this.prevHeading = this.heading;
+    if (this.ch.pose(pose, dt, sp, turnRate) && pose !== 'idle') audio.sfx('step');
+    if (pose !== 'idle' || Math.abs(look.x) + Math.abs(look.y) > 0.01) this.lastAct = this.engine.time;
     audio.setDrive(0, false);
 
     // interacciones contextuales
@@ -635,25 +675,56 @@ export class Game {
     if (inp.take('interact') && near) {
       audio.sfx('click');
       near.action();
+      this.tutUsed = true;
+      this.lastAct = this.engine.time;
       if (near.id === 'drone') this.droneMode('talk', 2);
     }
     if (inp.take('board') && cartNear) this.board();
-    this.updateTutorial();
     this.followCamera(dt);
   }
 
+  /** Tutorial progresivo: cada paso se completa con la acción real del jugador. */
   private updateTutorial() {
     const s = getState();
-    if (s.progress.tutorialDone || s.tutorialStep >= 4) return;
-    const u = this.input.used;
+    if (s.progress.tutorialDone || s.tutorialStep >= TUT_STEPS) return;
+    if (s.mode === 'paused' || s.mode === 'intro' || s.mode === 'loading' || s.mode === 'menu') return;
     const step = s.tutorialStep;
-    if (step === 0 && u.move) setState({ tutorialStep: 1 });
-    else if (step === 1 && u.run) setState({ tutorialStep: 2 });
-    else if (step === 2 && u.cam) setState({ tutorialStep: 3 });
-    else if (step === 3 && s.panel === 'drone') {
-      setState({ tutorialStep: 4 });
-      patchProgress(() => ({ tutorialDone: true }));
+    const T = TUTORIAL[step];
+    const complete0 = stationComplete(s.progress, 0);
+    if (T.needsComplete && !complete0) return;
+    if (this.tutAnnounced !== step && (s.mode === 'walking' || s.mode === 'driving')) {
+      this.tutAnnounced = step;
+      voice.say(T.say, { topic: 'tutorial', priority: 1, key: 'tut:' + T.id, cooldown: 60000 });
     }
+    const u = this.input.used;
+    const walking = s.mode === 'walking';
+    let ok = false;
+    switch (T.id) {
+      case 'move': ok = walking && u.move; break;
+      case 'run': ok = walking && u.run; break;
+      case 'look': ok = walking && u.look; break;
+      case 'cam': ok = walking && u.cam; break;
+      case 'route': ok = walking && this.navReached && this.navObjId !== ''; break;
+      case 'use': ok = this.tutUsed; break;
+      case 'journal': ok = s.screen === 'journal'; break;
+      case 'board': ok = s.mode === 'driving' && !this.ride; break;
+      case 'drive': ok = s.mode === 'driving' && !this.boardAnim && u.throttle && u.brake; break;
+    }
+    if (!ok) return;
+    audio.sfx('ok');
+    const nxt = step + 1;
+    const nextId = TUTORIAL[nxt]?.id;
+    // reinicia la señal del siguiente paso para exigir la acción real
+    if (nextId === 'run') u.run = false;
+    if (nextId === 'look') u.look = false;
+    if (nextId === 'cam') u.cam = false;
+    if (nextId === 'drive') { u.throttle = false; u.brake = false; }
+    if (nextId === 'use') this.tutUsed = false;
+    if (nxt >= TUT_STEPS) {
+      patchProgress(() => ({ tutorialDone: true }));
+      setState({ tutorialStep: TUT_STEPS });
+      say('Tutorial completo. Ya sabes caminar, mirar, usar instrumentos, seguir la ruta y conducir. ¡Adelante!', { topic: 'tutorial' });
+    } else setState({ tutorialStep: nxt });
   }
 
   private followCamera(dt: number) {
@@ -689,6 +760,25 @@ export class Game {
   private updateDriving(dt: number) {
     const d = this.ride ?? this.main;
     const inp = this.input;
+    if (this.boardAnim && !d.ride) {
+      // el investigador sube a la vagoneta y se sienta antes de poder conducir
+      const b = this.boardAnim;
+      b.t += dt;
+      const u = Math.min(1, b.t / b.dur);
+      const e = u * u * (3 - 2 * u);
+      this.ch.root.position.set(-2.1 * (1 - e), 0.78 * e + Math.sin(u * Math.PI) * 0.45, -0.25);
+      this.ch.root.rotation.y = (Math.PI / 2) * (1 - e);
+      this.ch.pose('board', dt, 0, u);
+      const lk = inp.consumeLook();
+      this.rig.look(lk.x, lk.y);
+      this.followCamera(dt);
+      if (u >= 1) {
+        this.boardAnim = null;
+        this.ch.root.position.set(0, 0.78, -0.25);
+        this.ch.root.rotation.set(0, 0, 0);
+      }
+      return;
+    }
     const look = inp.consumeLook();
     this.rig.look(look.x, look.y);
     const { a, minS, maxS } = this.legInfo(d);
@@ -758,7 +848,7 @@ export class Game {
       setState({ station: dockedAt, docked: true });
       if (!this.intro.has(dockedAt)) {
         this.intro.add(dockedAt);
-        say(INTRO[dockedAt]);
+        say(STATION_INTRO[dockedAt], { topic: 'arrival' });
       }
     } else if (dockedAt < 0 && this.wasDocked >= 0 && Math.abs(d.v) > 0.2) {
       this.wasDocked = -1;
@@ -818,21 +908,408 @@ export class Game {
   }
 
   /* ------------------------------ Dron ------------------------------ */
+  /** Empuja un punto fuera de los volúmenes sólidos (el dron no atraviesa edificios ni instrumentos). */
+  private pushOutOfSolids(v: THREE.Vector3, margin = 0.9) {
+    const boxes = this.col.extra.length ? [...this.col.boxes, ...this.col.extra] : this.col.boxes;
+    for (let it = 0; it < 2; it++)
+      for (const b of boxes) {
+        const hi = b.maxy ?? v.y + 9;
+        const lo = b.miny ?? -1e9;
+        if (v.y > hi + 0.8 || v.y < lo - 0.8) continue;
+        if (v.x > b.minx - margin && v.x < b.maxx + margin && v.z > b.minz - margin && v.z < b.maxz + margin) {
+          const l = v.x - (b.minx - margin);
+          const r = b.maxx + margin - v.x;
+          const t = v.z - (b.minz - margin);
+          const bt = b.maxz + margin - v.z;
+          const m = Math.min(l, r, t, bt);
+          if (m === l) v.x = b.minx - margin;
+          else if (m === r) v.x = b.maxx + margin;
+          else if (m === t) v.z = b.minz - margin;
+          else v.z = b.maxz + margin;
+        }
+      }
+  }
+
   private updateDrone(dt: number, t: number) {
-    const mode = getState().mode;
-    const o = this.ride ?? this.main;
-    const base = mode === 'driving' ? o.obj.position : this.pos;
-    const yaw = this.rig.yaw;
-    const side = mode === 'driving' ? 2.2 : 1.5;
-    const tx = base.x + -Math.cos(yaw) * side - Math.sin(yaw) * 0.3;
-    const tz = base.z + Math.sin(yaw) * side - Math.cos(yaw) * 0.3;
-    const ty = base.y + (mode === 'driving' ? 3.4 : 2.5) + Math.sin(t * 1.5) * 0.15;
+    const s = getState();
+    const mode = s.mode;
     const r = this.drone.root;
-    r.position.x = damp(r.position.x, tx, 3, dt);
-    r.position.y = damp(r.position.y, ty, 3, dt);
-    r.position.z = damp(r.position.z, tz, 3, dt);
-    r.rotation.y += angleDiff(r.rotation.y, yaw) * (1 - Math.exp(-3 * dt));
-    r.visible = !(this.rig.mode === 'first' && false);
+    const D = this.drone;
+    const snap = getVoiceSnapshot();
+    D.speaking = snap.active;
+    if (mode === 'intro') {
+      r.position.x = damp(r.position.x, this.introDroneTarget.x, 2.2, dt);
+      r.position.y = damp(r.position.y, this.introDroneTarget.y, 2.2, dt);
+      r.position.z = damp(r.position.z, this.introDroneTarget.z, 2.2, dt);
+      r.rotation.y += angleDiff(r.rotation.y, Math.PI * 0.85) * (1 - Math.exp(-3 * dt));
+      D.pointAt(null);
+      return;
+    }
+    const o = this.ride ?? this.main;
+    const driving = mode === 'driving';
+    const base = driving ? o.obj.position : this.pos;
+    const yaw = this.rig.yaw;
+    D.idleFor = mode === 'walking' ? Math.max(0, t - this.lastAct) : 0;
+    const side = driving ? 2.2 : 1.8;
+    let tx = base.x + -Math.cos(yaw) * side - Math.sin(yaw) * 0.3;
+    let tz = base.z + Math.sin(yaw) * side - Math.cos(yaw) * 0.3;
+    let ty = base.y + (driving ? 3.4 : 2.5) + Math.sin(t * 1.5) * 0.15;
+    let face = yaw;
+    let state: 'idle' | 'guide' | 'point' | 'wait' | 'think' = 'idle';
+    // guía: se adelanta por el camino y señala el objetivo
+    let pointTarget: THREE.Vector3 | null = null;
+    if (!driving && mode === 'walking' && this.navPts && this.routeOn && !this.navReached && this.navDist > 5) {
+      const a = pointAhead(this.navPts, { x: this.pos.x, z: this.pos.z }, 5.5);
+      tx = a.x;
+      tz = a.z;
+      ty = base.y + 2.4 + Math.sin(t * 2) * 0.12;
+      face = Math.atan2(a.x - this.pos.x, a.z - this.pos.z);
+      state = 'guide';
+    }
+    if (!driving && mode === 'walking' && this.navTarget && !this.navReached && Math.hypot(this.navTarget.x - this.pos.x, this.navTarget.z - this.pos.z) < 16) {
+      pointTarget = this.navTarget;
+      state = 'point';
+    } else if (!driving && mode === 'walking' && this.navTarget && this.navReached) pointTarget = this.navTarget;
+    if (state === 'idle' && D.idleFor > 12) state = 'wait';
+    if (s.panel && mode === 'interacting') state = 'think';
+    if (this.droneUntil === 0) D.state = state;
+    D.pointAt(pointTarget);
+    if (pointTarget && state === 'point') face = Math.atan2(pointTarget.x - r.position.x, pointTarget.z - r.position.z);
+    const tv = this.tmpV.set(tx, ty, tz);
+    if (!driving) {
+      // mantener distancia al investigador
+      const dx = tv.x - this.pos.x;
+      const dz = tv.z - this.pos.z;
+      const dl = Math.hypot(dx, dz);
+      if (dl < 1.5) {
+        const nx = dl > 1e-3 ? dx / dl : -Math.cos(yaw);
+        const nz = dl > 1e-3 ? dz / dl : Math.sin(yaw);
+        tv.x = this.pos.x + nx * 1.5;
+        tv.z = this.pos.z + nz * 1.5;
+      }
+      this.pushOutOfSolids(tv);
+    }
+    r.position.x = damp(r.position.x, tv.x, 3.2, dt);
+    r.position.y = damp(r.position.y, tv.y, 3.2, dt);
+    r.position.z = damp(r.position.z, tv.z, 3.2, dt);
+    if (!driving) {
+      // el movimiento amortiguado tampoco puede atravesar nada
+      this.tmpD.copy(r.position);
+      this.pushOutOfSolids(this.tmpD, 0.75);
+      r.position.x = this.tmpD.x;
+      r.position.z = this.tmpD.z;
+      const dx = r.position.x - this.pos.x;
+      const dz = r.position.z - this.pos.z;
+      const dl = Math.hypot(dx, dz);
+      if (dl < 1.2) {
+        r.position.x = this.pos.x + (dl > 1e-3 ? dx / dl : 1) * 1.2;
+        r.position.z = this.pos.z + (dl > 1e-3 ? dz / dl : 0) * 1.2;
+      }
+    }
+    r.rotation.y += angleDiff(r.rotation.y, face) * (1 - Math.exp(-3.5 * dt));
+    r.visible = true;
+  }
+
+  /* ------------------------------ Introducción cinematográfica ------------------------------ */
+  startIntro() {
+    const st = ST[0];
+    const run = { cancelled: false };
+    this.introRun = run;
+    this.ch.root.visible = true;
+    this.ch.pose('idle', 0.016, 0);
+    setState({ mode: 'intro', panel: null, screen: null, camera: 'third', tutorialStep: 0 });
+    this.droneUntil = 0;
+    this.drone.state = 'idle';
+    this.drone.idleFor = 99; // dormido hasta la activación
+    this.drone.root.position.set(-19, st.y + 0.8, 8);
+    this.introDroneTarget.set(-19, st.y + 0.8, 8);
+    void this.runIntro(run);
+  }
+
+  private async runIntro(run: { cancelled: boolean }) {
+    const st = ST[0];
+    const K = (px: number, py: number, pz: number, lx: number, ly: number, lz: number) => ({ p: new THREE.Vector3(px, py, pz), l: new THREE.Vector3(lx, ly, lz) });
+    const kf = [
+      K(-72, 26, -80, 10, 4, -24), K(-24, 13, -52, 0, 4, 10), K(24, 7, -2, -5, 3.4, 23), K(-3, 3.4, 14, -10.5, 1.8, 21.5),
+      K(-13, 3.2, 13, -19, 2.6, 8), K(-15.5, 3.5, 12, -19, 3.3, 8), K(-9, 5.5, 12, -5, 3.2, 24), K(0, 3.4, 1.7, 0, 2.5, 7),
+    ];
+    const B = 'Base Sinú';
+    const S = 'SINU-01';
+    const beats: { a: number; b: number; sp: string; t: string; act?: string }[] = [
+      { a: 0, b: 1, sp: B, t: 'Bienvenido a la Base Sinú, junto al río Sinú, en el departamento de Córdoba.' },
+      { a: 1, b: 2, sp: B, t: 'Esta estación científica es ficticia, igual que los datos que vas a estudiar.' },
+      { a: 2, b: 3, sp: B, t: 'Aquí se guardan siete registros simulados del nivel del río, uno por cada día de la semana.' },
+      { a: 3, b: 4, sp: B, t: 'Activando asistente SINU-01.', act: 'wake' },
+      { a: 4, b: 5, sp: S, t: 'Hola, soy SINU-01, tu asistente durante esta expedición.' },
+      { a: 5, b: 6, sp: S, t: 'Tenemos siete registros simulados del nivel del río Sinú, pero necesitamos interpretarlos para comprender cómo ha cambiado durante la semana.' },
+      { a: 6, b: 6, sp: S, t: 'Tu misión será recorrer nuestras estaciones científicas, construir gráficas, analizar variaciones y utilizar los datos para elaborar un informe.' },
+      { a: 6, b: 7, sp: S, t: 'Acompáñame hasta la terminal de diagnóstico y comenzaremos.', act: 'go' },
+    ];
+    for (let i = 0; i < beats.length && !run.cancelled; i++) {
+      const bt = beats[i];
+      const dur = Math.min(9, Math.max(3.6, bt.t.length / 13));
+      this.introSeg = { a: kf[bt.a], b: kf[bt.b], t: 0, dur };
+      if (getState().settings.reducedMotion) this.introSeg.t = dur; // sin desplazamientos de cámara: cortes directos
+      if (bt.act === 'wake') {
+        this.drone.idleFor = 0;
+        this.droneMode('celebrate', 2);
+        this.introDroneTarget.set(-19, st.y + 3.1, 8);
+        this.sparks.burst(new THREE.Vector3(-19, st.y + 1.6, 8), 0x50c8c3, 30);
+        audio.sfx('drone');
+      }
+      if (bt.act === 'go') this.introDroneTarget.set(-9, st.y + 2.9, 9);
+      if (bt.sp === S && bt.act !== 'wake') this.droneMode('talk', dur);
+      await Promise.all([
+        voice.say(bt.t, { priority: 3, sticky: true, speaker: bt.sp, topic: 'intro', key: 'intro' + i, cooldown: 0, force: true, repeatable: false }),
+        new Promise<void>((res) => (this.introWait = { res, remain: dur })),
+      ]);
+    }
+    if (this.introRun === run) this.finishIntro();
+  }
+
+  private updateIntro(dt: number) {
+    const sg = this.introSeg;
+    sg.t = Math.min(sg.dur, sg.t + dt);
+    const u = smooth(Math.min(1, sg.t / sg.dur));
+    const cam = this.engine.camera;
+    cam.position.lerpVectors(sg.a.p, sg.b.p, u);
+    this.tmpV.lerpVectors(sg.a.l, sg.b.l, u);
+    cam.lookAt(this.tmpV);
+    this.ch.pose('idle', dt, 0);
+    this.ch.root.position.copy(this.pos);
+    this.ch.root.rotation.y = this.heading;
+    const w = this.introWait;
+    if (w) {
+      w.remain -= dt;
+      if (w.remain <= 0) {
+        this.introWait = null;
+        w.res();
+      }
+    }
+    pushHud({ prompt: null });
+    audio.setDrive(0, false);
+  }
+
+  /** Omitir la introducción (botón, Esc, o al continuar una partida). */
+  skipIntro() {
+    const run = this.introRun;
+    if (!run) return;
+    run.cancelled = true;
+    voice.clear();
+    this.introWait?.res();
+    this.introWait = null;
+    this.finishIntro();
+  }
+
+  private finishIntro() {
+    this.introRun = null;
+    patchProgress(() => ({ introDone: true }));
+    this.intro.add(0);
+    this.rig.snap(0);
+    this.rig.pitch = 0.3;
+    this.drone.idleFor = 0;
+    this.droneUntil = 0;
+    this.lastAct = this.engine.time;
+    setState({ mode: 'walking' });
+  }
+
+  /* ------------------------------ Ruta luminosa ------------------------------ */
+  private resetNav() {
+    this.navPts = null;
+    this.navObjId = '';
+    this.navReached = false;
+    this.navTarget = null;
+    this.navAhead = null;
+    this.navGrid = null;
+    this.navDist = 0;
+    this.navLastBuild.set(1e9, 0, 1e9);
+    this.route?.setPath(null);
+    this.route?.setMarker(null);
+    pushHud({ navName: null, navDist: null, navOn: false, navKind: null }, true);
+  }
+
+  /** Objetivo actual de la misión: el siguiente instrumento pendiente, o la vagoneta si la estación está completa. */
+  currentObjective() {
+    const s = getState();
+    const k = s.station;
+    const z = this.zones.get(k);
+    if (!z) return null;
+    const p = s.progress;
+    if (k < 5 && stationComplete(p, k)) {
+      const cp = this.cart.root.position;
+      return { id: 'cart', label: 'Vagoneta', pos: new THREE.Vector3(cp.x, ST[k].y, ST[k].cz + 3.2), r: 5.6, cartDist: true };
+    }
+    const FALL: Record<string, string> = { s2_axes: 'console', s3_extremes: 'scanner', s4_e1: 'holo', s4_e2: 'holo', s4_e3: 'holo', s4_e4: 'holo', s4_e5: 'holo' };
+    for (const id of STATION_ITEMS[k]) {
+      if (isDone(p, id)) continue;
+      const it = z.st.interactables.find((i) => i.itemId === id) ?? z.st.interactables.find((i) => i.id === FALL[id]);
+      if (it) return { id: it.id, label: it.label, pos: it.pos, r: it.r, cartDist: false };
+    }
+    return null;
+  }
+
+  private gridFor(k: number): NavGrid | null {
+    const z = this.zones.get(k);
+    if (!z) return null;
+    const cp = this.cart.root.position;
+    const key = `${k}|${Math.round(cp.x)}|${z.st.colliders.length}`;
+    if (this.navGrid?.key === key) return this.navGrid.grid;
+    const boxes = [...z.st.colliders];
+    boxes.push({ minx: cp.x - 1.9, maxx: cp.x + 1.9, minz: cp.z - 1.1, maxz: cp.z + 1.1 });
+    const grid = new NavGrid(z.st.bounds, boxes, 0.62, 0.5);
+    this.navGrid = { key, grid };
+    return grid;
+  }
+
+  /** Vuelve a mostrar el camino con destello e indicación de voz. */
+  showRoute() {
+    this.routeOn = true;
+    this.navObjId = ''; // fuerza recálculo
+    this.navTimer = 0;
+    this.route.flash();
+    const o = this.currentObjective();
+    if (o) {
+      const d = Math.round(this.navDist || Math.hypot(o.pos.x - this.pos.x, o.pos.z - this.pos.z));
+      voice.say(`Sigue la línea cian hasta ${o.label}. Está a ${d} metros por el camino.`, { topic: 'nav', priority: 2, force: true, key: 'route-again' });
+    }
+  }
+
+  private updateRoute(dt: number, t: number) {
+    const s = getState();
+    const mode = s.mode;
+    this.route.animate = !s.settings.reducedMotion;
+    this.navTimer -= dt;
+    if (mode === 'driving') {
+      this.navAhead = null;
+      this.navTarget = null;
+      if (this.navTimer > 0) return;
+      this.navTimer = 0.25;
+      const d = this.ride ?? this.main;
+      if (d.ride) {
+        this.route.setVisible(false);
+        pushHud({ navName: null, navDist: null, navOn: false, navKind: null });
+        return;
+      }
+      const a = this.legInfo(d).a;
+      const canLeave = a >= 5 ? false : stationComplete(s.progress, a);
+      if (!canLeave || a < 0 || !this.routeOn) {
+        this.route.setVisible(false);
+        this.route.setMarker(null);
+        pushHud({ navName: null, navDist: null, navOn: false, navKind: null });
+        return;
+      }
+      const stop = this.mt.stops[a + 1];
+      const from = d.s + 1.5;
+      const to = Math.min(stop, from + 90);
+      const pts: THREE.Vector3[] = [];
+      for (let q = from; q < to; q += 3) pts.push(this.mt.track.at(q, new THREE.Vector3()).add(new THREE.Vector3(0, 0.45, 0)));
+      pts.push(this.mt.track.at(to, new THREE.Vector3()).add(new THREE.Vector3(0, 0.45, 0)));
+      this.route.width = 0.7;
+      this.route.setPath(pts.length > 1 ? pts : null, 2.4);
+      const sp = this.mt.track.at(stop, new THREE.Vector3());
+      this.route.setMarker(sp, STATION_NAMES[a + 1], 40);
+      this.route.setVisible(true);
+      const rem = Math.max(0, stop - d.s);
+      pushHud({ navName: STATION_NAMES[a + 1], navDist: rem, navOn: true, navKind: 'rail' });
+      if (this.driveLegSaid !== a && Math.abs(d.v) > 0.5) {
+        this.driveLegSaid = a;
+        voice.say(`Sigue los rieles hasta ${STATION_NAMES[a + 1]}. La baliza cian marca la estación, a ${Math.round(rem)} metros.`, { topic: 'nav', priority: 1, key: 'drive:' + a, cooldown: 90000 });
+      }
+      return;
+    }
+    if (mode !== 'walking') {
+      this.route.setVisible(false);
+      if (mode !== 'interacting') pushHud({ navOn: false });
+      return;
+    }
+    if (this.navTimer > 0) return;
+    this.navTimer = 0.3;
+    const obj = this.currentObjective();
+    this.route.width = 0.9;
+    if (!obj || !this.routeOn) {
+      this.navPts = null;
+      this.navObjId = obj?.id ?? '';
+      this.navTarget = obj ? obj.pos.clone().add(new THREE.Vector3(0, 2.2, 0)) : null;
+      this.navReached = false;
+      this.route.setVisible(false);
+      this.route.setMarker(obj && this.routeOn ? obj.pos : null, obj?.label ?? '');
+      pushHud({ navName: obj?.label ?? null, navDist: null, navOn: false, navKind: null });
+      return;
+    }
+    const k = s.station;
+    const y = ST[k].y + 0.07;
+    const me: P2 = { x: this.pos.x, z: this.pos.z };
+    const dist = obj.cartDist ? Math.hypot(this.cart.root.position.x - me.x, this.cart.root.position.z - me.z) : Math.hypot(obj.pos.x - me.x, obj.pos.z - me.z);
+    const reached = dist < obj.r * 0.85;
+    this.navTarget = obj.cartDist ? this.cart.root.position.clone().add(new THREE.Vector3(0, 2.2, 0)) : obj.pos.clone().add(new THREE.Vector3(0, 2.2, 0));
+    const changed = obj.id !== this.navObjId;
+    let need = changed || !this.navPts;
+    let deviated = false;
+    if (!need && this.navPts) {
+      const pr = projectOnPath(this.navPts, me);
+      if (pr.dist > 2.6) {
+        need = true;
+        deviated = true;
+      }
+    }
+    if (reached) {
+      if (!this.navReached) {
+        this.navReached = true;
+        voice.say(`Llegaste a ${obj.label}. ${this.nearHint(obj.id)}`, { topic: 'nav', priority: 1, key: 'arrive:' + obj.id, cooldown: 40000 });
+      }
+      this.navPts = null;
+      this.navObjId = obj.id;
+      this.route.setPath(null);
+      this.route.setMarker(obj.pos, obj.label, 4);
+      this.route.setVisible(true);
+      this.navDist = 0;
+      pushHud({ navName: obj.label, navDist: 0, navOn: true, navKind: 'walk' });
+      return;
+    }
+    this.navReached = false;
+    if (need) {
+      const grid = this.gridFor(k);
+      const goal = obj.cartDist ? { x: this.cart.root.position.x, z: ST[k].cz + 3.2 } : { x: obj.pos.x, z: obj.pos.z };
+      const path = grid?.find(me, goal) ?? null;
+      this.navPts = path;
+      this.navObjId = obj.id;
+      this.navLastBuild.set(1e9, 0, 1e9);
+      if (changed) {
+        const len = path ? pathLength(path) : dist;
+        voice.say(`Siguiente objetivo: ${obj.label}. Sigue la ruta luminosa; está a ${Math.round(len)} metros.`, { topic: 'nav', priority: 1, key: 'obj:' + obj.id, cooldown: 45000 });
+      } else if (deviated) {
+        this.navRecalc++;
+        voice.say('Recalculando la ruta.', { topic: 'nav', priority: 0, key: 'recalc', cooldown: 15000 });
+      }
+    }
+    if (this.navPts) {
+      const pr = projectOnPath(this.navPts, me);
+      this.navDist = pr.remaining;
+      this.navAhead = new THREE.Vector3(0, 0, 0);
+      // la cinta se recorta detrás del jugador
+      if (this.navLastBuild.distanceToSquared(this.tmpV.set(me.x, 0, me.z)) > 0.25 || need) {
+        this.navLastBuild.set(me.x, 0, me.z);
+        const rest = this.navPts.slice(pr.index + 1).map((q) => new THREE.Vector3(q.x, y, q.z));
+        this.route.setPath([new THREE.Vector3(me.x, y, me.z), ...rest]);
+      }
+      this.route.setMarker(obj.cartDist ? this.cart.root.position.clone().setY(ST[k].y) : obj.pos, obj.label, 4);
+      this.route.setVisible(true);
+      pushHud({ navName: obj.label, navDist: this.navDist, navOn: true, navKind: 'walk' });
+      // recordatorio de voz si el jugador se detiene mucho tiempo
+      if (t - this.lastAct > 25) {
+        voice.say(`Cuando quieras, sigue la línea cian hasta ${obj.label}.`, { topic: 'nav', priority: 0, key: 'idle:' + obj.id, cooldown: 60000 });
+      }
+    } else {
+      this.navDist = dist;
+      this.navAhead = null;
+      this.route.setPath(null);
+      pushHud({ navName: obj.label, navDist: dist, navOn: true, navKind: 'walk' });
+    }
+  }
+
+  private nearHint(id: string) {
+    if (id === 'cart') return 'Pulsa F para subir.';
+    return 'Pulsa E para usarlo.';
   }
 
   /* ------------------------------ Reinicio / destrucción ------------------------------ */
@@ -853,6 +1330,8 @@ export class Game {
     this.terrain?.dispose();
     this.river?.dispose();
     this.mainCircuit.dispose();
+    this.route?.dispose();
+    voice.clear();
     this.sparks.dispose();
     this.ambient.dispose();
     this.engine.dispose();

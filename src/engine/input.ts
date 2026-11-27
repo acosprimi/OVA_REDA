@@ -8,8 +8,8 @@ export class Input {
   touchRun = false;
   /** Solo se aceptan entradas de juego cuando está activo (no con paneles abiertos). */
   enabled = false;
-  flags = { interact: false, board: false, cam: false, pause: false, help: false };
-  used = { move: false, run: false, cam: false };
+  flags = { interact: false, board: false, cam: false, pause: false, help: false, journal: false, route: false };
+  used = { move: false, run: false, cam: false, look: false, throttle: false, brake: false };
   private el: HTMLElement | null = null;
   private dragging = false;
   onUnlock: (() => void) | null = null;
@@ -36,6 +36,8 @@ export class Input {
         this.flags.cam = true;
         this.used.cam = true;
       } else if (k === 'h') this.flags.help = true;
+      else if (k === 'j') this.flags.journal = true;
+      else if (k === 'r') this.flags.route = true;
     }
     this.keys.add(k);
   };
@@ -95,7 +97,7 @@ export class Input {
     this.el = null;
   }
   clearFlags() {
-    this.flags = { interact: false, board: false, cam: false, pause: false, help: false };
+    this.flags = { interact: false, board: false, cam: false, pause: false, help: false, journal: false, route: false };
   }
   releaseLock() {
     if (document.pointerLockElement) document.exitPointerLock();
@@ -118,10 +120,11 @@ export class Input {
   }
   consumeLook() {
     const l = { x: this.look.x, y: this.look.y };
+    if (Math.abs(l.x) + Math.abs(l.y) > 0.02) this.used.look = true;
     this.look.x = this.look.y = 0;
     return l;
   }
-  pulse(name: 'interact' | 'board' | 'cam' | 'pause' | 'help') {
+  pulse(name: 'interact' | 'board' | 'cam' | 'pause' | 'help' | 'journal' | 'route') {
     this.flags[name] = true;
     if (name === 'cam') this.used.cam = true;
   }
@@ -155,10 +158,14 @@ export class Input {
   }
   get throttle() {
     if (!this.enabled) return 0;
-    return Math.max(this.keys.has('w') || this.keys.has('arrowup') ? 1 : 0, this.touchThrottle);
+    const v = Math.max(this.keys.has('w') || this.keys.has('arrowup') ? 1 : 0, this.touchThrottle);
+    if (v > 0) this.used.throttle = true;
+    return v;
   }
   get brake() {
     if (!this.enabled) return 0;
-    return Math.max(this.keys.has('s') || this.keys.has('arrowdown') ? 1 : 0, this.touchBrake);
+    const v = Math.max(this.keys.has('s') || this.keys.has('arrowdown') ? 1 : 0, this.touchBrake);
+    if (v > 0) this.used.brake = true;
+    return v;
   }
 }

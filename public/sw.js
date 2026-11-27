@@ -1,7 +1,8 @@
-/* Service worker de Sinú Quest: cachea la aplicación (un solo archivo index.html + iconos) para uso sin conexión.
-   Solo funciona sobre HTTPS o localhost (requisito de los navegadores). */
-const CACHE = 'sinuquest-v1';
-const CORE = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
+/* Service worker de Sinú Quest V2: cachea la aplicación (un solo index.html autocontenido + iconos + manifiesto) para uso sin conexión.
+   Solo funciona sobre HTTPS o localhost (requisito de los navegadores). La narración usa las voces del dispositivo (Web Speech API),
+   por lo que no hay audios que precargar; los subtítulos y el texto completo funcionan siempre. */
+const CACHE = 'sinuquest-v2';
+const CORE = ['./', './index.html', './manifest.webmanifest', './icon.svg', './metadata.json'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
 });

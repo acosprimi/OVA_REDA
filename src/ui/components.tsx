@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { DAYS, DAYS_SHORT, SIM_NOTICE, computeStats, describeGraph, fmtM, trendOf } from '../data/riverData';
 import { closePanel, getState, recordHint, useStore } from '../core/state';
 import { audio } from '../audio/audio';
+import { voice } from '../audio/voice';
+import { extraHints } from '../core/adaptive';
 
 export const click = () => audio.sfx('click');
 
@@ -68,6 +70,10 @@ export function Shell({ title, subtitle, children, wide = false }: { title: stri
 }
 
 export function Feedback({ ok, text }: { ok: boolean | null; text: string }) {
+  // SINU-01 lee la retroalimentación (aciertos, errores y explicaciones); el texto sigue visible siempre
+  useEffect(() => {
+    if (ok !== null && text) void voice.say(text, { topic: 'feedback', priority: 2, cooldown: 3000, key: 'fb:' + text });
+  }, [ok, text]);
   if (ok === null && !text) return <div aria-live="polite" className="min-h-[3rem]" />;
   const good = ok === true;
   return (
@@ -84,13 +90,16 @@ export function Feedback({ ok, text }: { ok: boolean | null; text: string }) {
 }
 
 /** Pistas progresivas; cada nivel nuevo se registra en la evaluación. */
-export function Hints({ id, hints }: { id: string; hints: string[] }) {
+export function Hints({ id, hints: base }: { id: string; hints: string[] }) {
   const [n, setN] = useState(0);
   const used = useStore((s) => s.progress.items[id]?.hints ?? 0);
+  const prog = useStore((s) => s.progress);
+  // asistencia adaptativa: más ejemplos y demostraciones si la habilidad lo necesita; ninguno si ya la dominas
+  const hints = [...base, ...extraHints(id, prog)];
   return (
     <div className="rounded-xl border border-[#E8B763]/50 bg-[#E8B763]/10 p-3">
       <div className="flex items-center gap-3 flex-wrap">
-        <Btn onClick={() => { if (n < hints.length) { recordHint(id); setN(n + 1); } }} disabled={n >= hints.length}>
+        <Btn onClick={() => { if (n < hints.length) { recordHint(id); void voice.say(hints[n], { topic: 'hint', priority: 1, force: true, key: 'hint:' + id + n }); setN(n + 1); } }} disabled={n >= hints.length}>
           <Icon name="bulb" /> Pedir pista ({n}/{hints.length})
         </Btn>
         <span className="text-sm text-[#F3EEE0]/75">Las pistas son opcionales y no restan puntos de forma oculta; se informan en tu reporte ({used} usadas en total).</span>

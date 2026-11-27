@@ -1,0 +1,71 @@
+{
+  "schema": "OVA-metadata/1.0 (inspirado en LOM/IEEE 1484.12.1; campos en español)",
+  "identificador": "sinu-quest-la-ruta-de-los-datos",
+  "titulo": "Sinú Quest: La ruta de los datos",
+  "titulo_objeto": "Aprendiendo a interpretar los niveles del río Sinú",
+  "version": "2.0.0",
+  "idioma": "es-CO",
+  "descripcion": "Objeto Virtual de Aprendizaje en forma de videojuego web 3D. El estudiante construye, recorre, analiza, transforma y argumenta con gráficas de líneas a partir de siete registros SIMULADOS del nivel de un río. Incluye asistente SINU-01 con voz y subtítulos, diagnóstico inicial, verificación final equivalente y evidencia revisable por el docente.",
+  "aviso_datos": "Los datos son simulados con fines educativos y no representan mediciones reales del río Sinú. La infraestructura científica y ferroviaria es ficticia.",
+  "autoria": {
+    "autor": "Acosprimi Polo Romero",
+    "institucion": "Universidad de Córdoba",
+    "programa": "Licenciatura en Informática",
+    "curso": "Inteligencia Artificial Aplicada a la Educación",
+    "docente": "Ing. MsC. Víctor Castro Pérez"
+  },
+  "contexto_educativo": {
+    "institucion_hipotetica": "I.E. Ribera del Sinú, Montería, Córdoba, Colombia",
+    "area": "Matemáticas",
+    "componente": "Pensamiento aleatorio y sistemas de datos",
+    "nivel": "Educación media, grado décimo",
+    "edad": "15 a 17 años",
+    "duracion_estimada_min": "25-35",
+    "necesidades_cognitivas": ["interpretar representaciones gráficas", "reconocer variaciones", "comparar cantidades", "argumentar conclusiones respaldadas por datos"]
+  },
+  "objetivos_de_aprendizaje": [
+    "Ubicar e interpretar pares (día, nivel) en un plano con ejes y unidades.",
+    "Comparar cantidades y calcular diferencias, variaciones, rango y variación neta.",
+    "Reconocer máximos, mínimos, aumentos, disminuciones e intervalos sin variación.",
+    "Diferenciar variación total de tasa media de variación.",
+    "Interpretar la tendencia de una gráfica de líneas y argumentar con datos."
+  ],
+  "tipo_interactividad": "activa",
+  "tipo_recurso": ["videojuego educativo", "simulación", "ejercicio interactivo", "evaluación formativa"],
+  "palabras_clave": ["gráficas de líneas", "variación", "tasa media de variación", "tendencia", "rango", "pensamiento aleatorio", "sistemas de datos", "OVA", "videojuego educativo", "Córdoba", "río Sinú"],
+  "evaluacion": {
+    "enfoque": "formativo",
+    "diagnostico_inicial": "4 retos (comparar depósitos, ubicar un registro, identificar un intervalo, elegir conclusión respaldada). Se registra la primera respuesta antes de explicar; no se califica.",
+    "verificacion_final": "4 retos equivalentes con otra serie simulada para comparar el punto de partida con el desempeño final.",
+    "indicadores": ["resultado del diagnóstico", "precisión al primer intento", "actividades completadas", "reintentos", "uso de pistas", "desempeño en la verificación final", "aspectos por reforzar"],
+    "limites": "Indicadores calculados de acciones reales de una sesión breve; no constituyen una evaluación definitiva de capacidades. La explicación escrita no se califica automáticamente: se entrega como evidencia al docente."
+  },
+  "accesibilidad": ["modo accesible 2D sin conducir ni caminar", "subtítulos para toda la narración", "narración por voz opcional con volumen independiente", "texto grande", "movimiento reducido", "navegación por teclado", "alternativas textuales de las gráficas", "controles táctiles", "viewport sin bloqueo de zoom"],
+  "requisitos_tecnicos": {
+    "navegador": "Navegador moderno con WebGL (modo 3D); sin WebGL se usa el modo accesible 2D",
+    "voz": "Opcional: voces del sistema mediante Web Speech API (SpeechSynthesis). Si no hay voz en español, se usan subtítulos.",
+    "conexion": "Funciona sin conexión tras la primera carga mediante service worker (HTTPS o localhost). file:// no está garantizado.",
+    "dependencias_remotas": "ninguna"
+  },
+  "licencias": {
+    "codigo": "MIT (ver LICENSE)",
+    "contenidos_educativos": "CC BY-NC-SA 4.0 (textos, actividades y diseño didáctico originales)",
+    "modelos_3d": "Generados proceduralmente por el código del proyecto (personaje, SINU-01, vagoneta, instrumentos); se publican bajo MIT. No se incluyen modelos de terceros.",
+    "imagenes_y_texturas": "Generadas por código (canvas/SVG); icono SVG original del proyecto. No se incluyen imágenes de terceros.",
+    "tipografias": "Pila de fuentes del sistema; no se distribuyen archivos de tipografía.",
+    "sonidos": "Efectos y música sintetizados por código con Web Audio (MIT). La voz de SINU-01 NO se distribuye: la produce el dispositivo del usuario con sus voces instaladas, sujeta a la licencia de cada fabricante.",
+    "bibliotecas": "three.js (MIT), React y React DOM (MIT), Tailwind CSS (MIT), Vite (MIT); jsdom (MIT) solo para pruebas."
+  },
+  "referencias_curriculares": [
+    {
+      "cita": "Ministerio de Educación Nacional de Colombia (2006). Estándares Básicos de Competencias en Lenguaje, Matemáticas, Ciencias y Ciudadanas. Guía sobre lo que los estudiantes deben saber y saber hacer con lo que aprenden.",
+      "url": "https://www.mineducacion.gov.co/1621/articles-116042_archivo_pdf.pdf",
+      "verificacion": "URL comprobada (HTTP 200, application/pdf, el título figura en el documento). La correspondencia exacta con los estándares de grado décimo-undécimo debe confirmarse en el documento."
+    },
+    {
+      "cita": "Ministerio de Educación Nacional de Colombia (2016). Derechos Básicos de Aprendizaje de Matemáticas, versión 2.",
+      "url": "https://www.mineducacion.gov.co/1759/articles-340021_recurso_1.pdf",
+      "verificacion": "La URL devuelve un PDF del sitio oficial del MEN; su contenido y el DBA concreto de grado décimo NO se verificaron automáticamente. Confirmar manualmente antes de citar un DBA específico."
+    }
+  ]
+}

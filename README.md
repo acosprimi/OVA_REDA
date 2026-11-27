@@ -4,6 +4,21 @@
 
 > **Los datos son simulados con fines educativos y no representan mediciones reales del río Sinú.** La infraestructura científica y ferroviaria del juego es ficticia.
 
+## Novedades de la V2
+
+Detalle completo, con pruebas y limitaciones reales, en [`CAMBIOS_V2.md`](CAMBIOS_V2.md).
+
+* **Personaje y SINU-01 rediseñados**: investigador articulado con rostro, sombrero vueltiao, chaleco y mochila; dron con pantalla facial expresiva, señalador láser y comportamiento contextual.
+* **Voz de SINU-01** (Web Speech API, español latinoamericano si el dispositivo lo ofrece) con subtítulos sincronizados, cola con prioridades, volumen independiente, repetir/omitir y alternativa textual completa. Sin voces instaladas funciona con subtítulos.
+* **Rutas luminosas** (A* sobre cuadrícula de navegación) que rodean obstáculos, con distancia por el camino, recálculo y botón «Camino» (tecla R). En conducción se guían por los rieles y una baliza.
+* **Introducción cinematográfica** y **tutorial por acciones reales** (caminar, mirar, cámara, ruta, instrumento, diario, vagoneta, acelerar/frenar).
+* **Diagnóstico inicial** (4 retos manipulables, sin nota) y **verificación final equivalente**; asistencia adaptativa local por reglas.
+* **Evaluación** que separa diagnóstico, precisión al primer intento, completadas, reintentos, pistas y verificación final; sin porcentajes predeterminados ni rangos.
+* **Informe argumentado** (evidencias + texto propio + autoevaluación + exportación para el docente; sin calificación automática del texto).
+* **Autoverificación matemática** (`src/data/selfcheck.ts`) y datos derivados (`src/data/assessment.ts`).
+
+Nuevas pruebas: `npx tsx tests/v2.test.ts` (motor, voz, rutas, tutorial, evaluación, persistencia) y `npx tsx tests/ui.test.tsx` (interfaz con jsdom).
+
 ## Idea central
 Las gráficas de líneas se convierten en recorridos 3D: el estudiante **construye** la gráfica (brazos robóticos ensamblan el circuito), la **recorre** con una vagoneta, la **analiza** (variaciones, tasa media), la **transforma** (depósitos de agua que modifican el circuito) y la **argumenta**.
 
@@ -43,7 +58,7 @@ npm run preview     # sirve dist/ en http://localhost:4173
 **Importante:** la aplicación debe abrirse mediante un servidor HTTP (`npm run preview`, `npx serve dist`, GitHub Pages, etc.). No se garantiza que funcione abriendo `index.html` con doble clic (`file://`): el almacenamiento local y el service worker dependen del origen.
 
 ### Funcionamiento sin conexión
-No hay CDNs ni recursos remotos: three.js, React y los estilos se empaquetan en `dist/index.html`; modelos, texturas y sonidos se **generan por código**. Tras la primera visita sobre HTTPS o `localhost`, el *service worker* (`public/sw.js`) guarda la aplicación y funciona offline (instalable como PWA). Alternativa: copiar la carpeta `dist/` a un equipo y servirla con cualquier servidor estático local.
+No hay CDNs ni recursos remotos: three.js, React y los estilos se empaquetan en `dist/index.html`; modelos, texturas y sonidos de efectos se **generan por código** (la voz usa las voces del dispositivo; sin ellas hay subtítulos). Tras la primera visita sobre HTTPS o `localhost`, el *service worker* (`public/sw.js`) guarda la aplicación y funciona offline (instalable como PWA). Alternativa: copiar la carpeta `dist/` a un equipo y servirla con cualquier servidor estático local.
 
 ### Publicación en GitHub Pages
 El flujo `.github/workflows/deploy.yml` ejecuta las pruebas y compila con `npx vite build --base=./` (rutas relativas, válido bajo `usuario.github.io/repositorio/`). En el repositorio: *Settings → Pages → Source: GitHub Actions*.
@@ -53,6 +68,8 @@ El flujo `.github/workflows/deploy.yml` ejecuta las pruebas y compila con `npx v
 npx tsx tests/math.test.ts    # cálculos y experimentos
 npx tsx tests/world.test.ts   # construcción/animación/liberación del grafo 3D, brazos, guardado, evaluación
 npx tsx tests/game.test.ts    # simulación de partida: caminar, colisiones, interacción, conducción, bloqueos
+npx tsx tests/v2.test.ts      # V2: voz, rutas A*, intro, tutorial, diagnóstico, evaluación, persistencia, autoverificación matemática
+npx tsx tests/ui.test.tsx     # V2: paneles y HUD con jsdom
 ```
 Ver `INFORME.md` para el detalle de lo probado y lo no probado.
 
@@ -68,12 +85,20 @@ Ver `INFORME.md` para el detalle de lo probado y lo no probado.
 Rendimiento: geometrías combinadas con color por vértice, materiales compartidos, instancias (vegetación, traviesas, pilotes), estaciones y vegetación cargadas/liberadas por cercanía (máx. ~3 zonas), modo ligero (menos vegetación, sin sombras, agua simple, menor distancia), resolución dinámica y cambio automático a modo ligero si el FPS cae.
 
 ## Licencias
-- **Contenidos educativos originales** (textos, actividades, diseño didáctico): CC BY-NC-SA 4.0.
-- **Código fuente**: MIT (ver `LICENSE`).
-- **Bibliotecas de terceros**: three.js (MIT), React y React DOM (MIT), Tailwind CSS (MIT), Vite (MIT). Se conservan sus licencias en sus paquetes (`node_modules`).
-- **Recursos 3D, texturas y audio**: generados por código en este proyecto; no se incluyen archivos de terceros.
+
+| Tipo | Licencia |
+| --- | --- |
+| Código fuente | MIT (`LICENSE`) |
+| Contenidos educativos originales (textos, actividades, diseño didáctico) | CC BY-NC-SA 4.0 |
+| Modelos 3D (personaje, SINU-01, vagoneta, instrumentos) | Generados por código (`src/world/hero.ts`, `companion.ts`, …); se publican bajo MIT. No hay modelos de terceros |
+| Imágenes y texturas | Generadas por código (canvas/SVG) y un icono SVG original; sin recursos de terceros |
+| Tipografías | Fuentes del sistema; no se distribuyen archivos de fuente |
+| Sonidos | Efectos y música sintetizados con Web Audio (MIT). **La voz de SINU-01 no se distribuye**: la sintetiza el dispositivo con sus voces instaladas (licencia del fabricante) |
+| Bibliotecas | three.js, React, Tailwind CSS, Vite (MIT); jsdom (MIT, solo pruebas) |
+
+Metadatos educativos: [`public/metadata.json`](public/metadata.json).
 
 ## Créditos
 Autor: Acosprimi Polo Romero · Universidad de Córdoba · Licenciatura en Informática · Curso: Inteligencia Artificial Aplicada a la Educación · Docente: Ing. MsC. Víctor Castro Pérez.
 
-Referencias educativas citadas en el juego: Estándares Básicos de Competencias en Matemáticas (MEN, 2006) y Derechos Básicos de Aprendizaje de Matemáticas (MEN, v2). Se recomienda verificar la edición y URL oficial antes de citarlas en un informe formal.
+Referencias curriculares (ver `metadata.json`): MEN (2006) *Estándares Básicos de Competencias en Lenguaje, Matemáticas, Ciencias y Ciudadanas* — URL oficial comprobada; MEN (2016) *Derechos Básicos de Aprendizaje de Matemáticas, v2* — URL oficial que devuelve un PDF, pero el DBA concreto de grado décimo **no se verificó automáticamente** y debe confirmarse antes de citarlo.

@@ -23,6 +23,8 @@ jobs:
       - run: npx tsx tests/math.test.ts
       - run: npx tsx tests/world.test.ts
       - run: npx tsx tests/game.test.ts
+      - run: npx tsx tests/v2.test.ts
+      - run: npx tsx tests/ui.test.tsx
       - run: npx vite build --base=./
       - uses: actions/upload-pages-artifact@v3
         with:
