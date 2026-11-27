@@ -36,7 +36,7 @@ export const RUBRIC = [
 
 export const GUIDE_Q = '¿Fue creciente la tendencia del nivel del río (simulado) durante toda la semana? Explica con tus palabras y apóyate en evidencias.';
 
-export function buildTeacherText(p: Progress) {
+function buildTeacherTextBase(p: Progress) {
   const cards = evidenceCards();
   const r = computeReport(p);
   const lines: string[] = [];
@@ -160,4 +160,21 @@ export function ExplainPanel() {
       </div>
     </Shell>
   );
+}
+
+/** V3 · el texto descargable añade los indicadores por separado antes de la explicación libre del estudiante. */
+export function buildTeacherText(p: Progress): string {
+  const r = computeReport(p);
+  const b = r.breakdown;
+  const extra = [
+    '', 'INDICADORES POR SEPARADO (ninguno equivale por sí solo al dominio matemático)',
+    `- Diagnóstico inicial: ${b.diagnosticPre.done ? `${b.diagnosticPre.firstCorrect}/${b.diagnosticPre.total} retos acertados (primera respuesta, sin ayuda)` : 'sin completar'}`,
+    `- Precisión al primer intento (práctica): ${b.firstAttemptPractice.clean}/${b.firstAttemptPractice.done}`,
+    `- Respuestas incorrectas: ${b.incorrectAnswers}; actividades con reintento: ${b.activitiesRetried}`,
+    `- Pistas utilizadas: ${b.hintsUsed}`,
+    `- Desempeño final (verificación equivalente): ${b.finalVerification.done ? `${b.finalVerification.firstCorrect}/${b.finalVerification.total}` : 'sin completar'}`,
+    `- Avanzó en: ${b.improved.join(', ') || '—'}; por repasar: ${b.toReview.join(', ') || '—'}`,
+    '- La argumentación libre del estudiante (abajo) no se evalúa automáticamente: requiere revisión docente.',
+  ].join('\n');
+  return buildTeacherTextBase(p) + '\n' + extra + '\n';
 }

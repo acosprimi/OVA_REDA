@@ -110,46 +110,98 @@ export class NavGrid {
     }
     return s;
   }
-  /** Línea de visión libre entre dos puntos (muestreo cada media celda). */
+  /**
+   * Línea de visión libre entre dos puntos: recorrido exacto de celdas (supercover). V3: la V2 muestreaba cada media celda
+   * y podía «cortar» la esquina de una celda bloqueada; ahora se examinan TODAS las celdas que toca el segmento.
+   */
   los(a: P2, b: P2) {
-    const d = Math.hypot(b.x - a.x, b.z - a.z);
-    const n = Math.max(1, Math.ceil(d / (this.cell * 0.5)));
-    for (let k = 0; k <= n; k++) {
-      const t = k / n;
-      const x = a.x + (b.x - a.x) * t;
-      const z = a.z + (b.z - a.z) * t;
-      const i = Math.floor((x - this.bounds.minx) / this.cell);
-      const j = Math.floor((z - this.bounds.minz) / this.cell);
-      if (i < 0 || j < 0 || i >= this.w || j >= this.h || this.blocked[j * this.w + i]) return false;
+    const { minx, minz } = this.bounds;
+    const c = this.cell;
+    let i = Math.floor((a.x - minx) / c);
+    let j = Math.floor((a.z - minz) / c);
+    const i1 = Math.floor((b.x - minx) / c);
+    const j1 = Math.floor((b.z - minz) / c);
+    const ok = (x: number, y: number) => x >= 0 && y >= 0 && x < this.w && y < this.h && !this.blocked[y * this.w + x];
+    if (!ok(i, j)) return false;
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const sx = Math.sign(dx);
+    const sz = Math.sign(dz);
+    const tdx = dx !== 0 ? Math.abs(c / dx) : Infinity;
+    const tdz = dz !== 0 ? Math.abs(c / dz) : Infinity;
+    let tx = dx !== 0 ? (((sx > 0 ? i + 1 : i) * c + minx - a.x) / dx) : Infinity;
+    let tz = dz !== 0 ? (((sz > 0 ? j + 1 : j) * c + minz - a.z) / dz) : Infinity;
+    let guard = this.w + this.h + 4;
+    while ((i !== i1 || j !== j1) && guard-- > 0) {
+      if (Math.abs(tx - tz) < 1e-9) {
+        // el segmento pasa justo por un vértice: se exigen libres ambas celdas laterales y la diagonal
+        if (!ok(i + sx, j) || !ok(i, j + sz)) return false;
+        i += sx; j += sz; tx += tdx; tz += tdz;
+      } else if (tx < tz) {
+        i += sx; tx += tdx;
+      } else {
+        j += sz; tz += tdz;
+      }
+      if (!ok(i, j)) return false;
+    }
+    return ok(i1, j1);
+  }
+
+  /** V3 · Comprueba TODOS los segmentos de una ruta. El primer punto es la posición real del jugador y se exime si está en zona inflada. */
+  validate(path: P2[]): boolean {
+    if (path.length < 2) return path.length === 1;
+    for (let k = 0; k < path.length - 1; k++) {
+      const a = path[k];
+      const b = path[k + 1];
+      if (k === 0 && !this.isFree(a)) {
+        if (!this.isFree(b)) return false;
+        continue; // tramo corto desde una posición pegada a un muro hasta la celda libre más próxima
+      }
+      if (!this.los(a, b)) return false;
     }
     return true;
   }
 
-  /** Ruta de `from` a `to` (puntos mundiales XZ) o null si no existe. */
+  /** Ruta de `from` a `to` (puntos mundiales XZ) o null si no existe ninguna celda libre. */
   find(from: P2, to: P2): P2[] | null {
+    return this.findEx(from, to)?.path ?? null;
+  }
+
+  /**
+   * Ruta con información de accesibilidad. Si el destino es inalcanzable (dentro de un collider o en una zona cerrada)
+   * se devuelve la ruta hasta la celda ALCANZABLE más cercana al destino y `partial = true`.
+   */
+  findEx(from: P2, to: P2): { path: P2[]; partial: boolean } | null {
     const w = this.w;
     const n = w * this.h;
     const s = this.nearestFree(from);
+    if (this.blocked[s]) return null;
     const g = this.nearestFree(to);
-    const gc = this.center(g);
     const gScore = new Float32Array(n).fill(Infinity);
     const f = new Float32Array(n).fill(Infinity);
     const came = new Int32Array(n).fill(-1);
     const closed = new Uint8Array(n);
     const heap = new Heap(f);
-    const hfn = (i: number) => {
-      const dx = Math.abs((i % w) - (g % w));
-      const dz = Math.abs(Math.floor(i / w) - Math.floor(g / w));
+    const hOf = (i: number, tgt: number) => {
+      const dx = Math.abs((i % w) - (tgt % w));
+      const dz = Math.abs(Math.floor(i / w) - Math.floor(tgt / w));
       return (Math.max(dx, dz) + (Math.SQRT2 - 1) * Math.min(dx, dz)) * this.cell;
     };
     gScore[s] = 0;
-    f[s] = hfn(s);
+    f[s] = hOf(s, g);
     heap.push(s);
     let found = false;
+    let best = s;
+    let bestD = hOf(s, g);
     while (heap.size) {
       const c = heap.pop();
       if (closed[c]) continue;
       closed[c] = 1;
+      const hd = hOf(c, g);
+      if (hd < bestD - 1e-6 || (Math.abs(hd - bestD) < 1e-6 && gScore[c] < gScore[best])) {
+        bestD = hd;
+        best = c;
+      }
       if (c === g) {
         found = true;
         break;
@@ -168,20 +220,19 @@ export class NavGrid {
           const ng = gScore[c] + (di && dj ? Math.SQRT2 : 1) * this.cell;
           if (ng < gScore[nb]) {
             gScore[nb] = ng;
-            f[nb] = ng + hfn(nb);
+            f[nb] = ng + hOf(nb, g);
             came[nb] = c;
             heap.push(nb);
           }
         }
     }
-    if (!found) return null;
+    const end = found ? g : best; // inalcanzable: la celda alcanzable más cercana al destino
     const cells: P2[] = [];
-    for (let c = g; c !== -1; c = came[c]) cells.push(this.center(c));
+    for (let c = end; c !== -1; c = came[c]) cells.push(this.center(c));
     cells.reverse();
-    const raw: P2[] = [{ x: from.x, z: from.z }, ...cells.slice(1)];
-    if (this.isFree(to)) raw.push({ x: to.x, z: to.z });
-    else raw.push(gc);
-    // suavizado: cuerda tensada con línea de visión
+    const raw: P2[] = [{ x: from.x, z: from.z }, ...cells];
+    if (found && this.isFree(to) && this.cellOf(to) === g) raw.push({ x: to.x, z: to.z });
+    // suavizado: cuerda tensada con línea de visión exacta
     const out: P2[] = [raw[0]];
     let i = 0;
     while (i < raw.length - 1) {
@@ -190,7 +241,9 @@ export class NavGrid {
       out.push(raw[j]);
       i = j;
     }
-    return out;
+    // validación final de todos los segmentos; si algo falla se usa la ruta de celdas sin suavizar (siempre válida en la cuadrícula)
+    const path = this.validate(out) ? out : raw;
+    return { path, partial: !found };
   }
 }
 

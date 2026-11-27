@@ -41,10 +41,12 @@ export function Icon({ name, size = 18 }: { name: 'check' | 'cross' | 'info' | '
 }
 
 /** Panel de actividad grande y legible, con cierre accesible. */
-export function Shell({ title, subtitle, children, wide = false }: { title: string; subtitle?: string; children: ReactNode; wide?: boolean }) {
+export function Shell({ title, subtitle, children, wide = false, dock = false }: { title: string; subtitle?: string; children: ReactNode; wide?: boolean; dock?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
+  const hub = useStore((st) => st.screen === 'hub');
+  dock = dock && !hub; // en el modo accesible 2D no hay escenario que mostrar: se usa el panel completo
   useEffect(() => {
-    ref.current?.focus();
+    if (!dock) ref.current?.focus();
     const kd = (e: KeyboardEvent) => {
       // En partida, Esc lo gestiona el juego; en el modo accesible 2D se gestiona aquí.
       if (e.key === 'Escape' && getState().screen === 'hub') closePanel();
@@ -52,9 +54,12 @@ export function Shell({ title, subtitle, children, wide = false }: { title: stri
     window.addEventListener('keydown', kd);
     return () => window.removeEventListener('keydown', kd);
   }, []);
+  // Modo «acoplado»: el panel ocupa una columna lateral/inferior y deja ver el mecanismo 3D que se está manipulando.
   return (
-    <div className="absolute inset-0 z-30 flex items-center justify-center p-2 sm:p-5 bg-[#071b1d]/70 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-label={title}>
-      <div ref={ref} tabIndex={-1} className={`panel w-full ${wide ? 'max-w-6xl' : 'max-w-3xl'} max-h-full overflow-y-auto rounded-2xl border border-[#50C8C3]/50 bg-[#0e2a2d]/95 shadow-2xl outline-none`}>
+    <div className={dock ? 'absolute inset-x-0 bottom-0 sm:inset-y-0 sm:left-auto sm:right-0 z-30 flex items-end sm:items-stretch justify-end p-1.5 sm:p-3 pointer-events-none' : 'absolute inset-0 z-30 flex items-center justify-center p-2 sm:p-5 bg-[#071b1d]/70 backdrop-blur-[2px]'} role="dialog" aria-modal={dock ? undefined : 'true'} aria-label={title}>
+      <div ref={ref} tabIndex={-1} className={dock
+        ? 'panel pointer-events-auto w-full sm:w-[27rem] lg:w-[30rem] max-h-[58vh] sm:max-h-full overflow-y-auto rounded-2xl border border-[#50C8C3]/60 bg-[#0e2a2d]/92 shadow-2xl outline-none'
+        : `panel w-full ${wide ? 'max-w-6xl' : 'max-w-3xl'} max-h-full overflow-y-auto rounded-2xl border border-[#50C8C3]/50 bg-[#0e2a2d]/95 shadow-2xl outline-none`}>
         <div className="sticky top-0 z-10 flex items-start justify-between gap-3 px-4 sm:px-6 py-3 bg-[#0e2a2d] border-b border-white/15">
           <div>
             <h2 className="text-xl sm:text-2xl font-bold text-[#E8B763] leading-tight">{title}</h2>

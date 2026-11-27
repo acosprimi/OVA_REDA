@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { Kit, mats, mesh, shareGeo, labelSprite } from '../../engine/kit';
 import { OFFICIAL_CM } from '../../data/riverData';
 import { getState, openPanel } from '../../core/state';
+import { getMech } from '../../core/mech';
 import { DataCircuit } from '../circuit';
 import { consoleDesk, crate, holoDisc, pole, solarPanel, table } from '../props';
+import { buildCart } from '../models';
 import { StationBase, type StationCtx } from './common';
 
 /** Estación 3 · Circuito de variaciones: plataforma elevada con escáner de tramos. */
@@ -26,6 +28,62 @@ export function buildS3(ctx: StationCtx): StationBase {
   s.col(0, 17, 13.4, 3.2, 1.2);
   const holo = new DataCircuit({ levels: [...OFFICIAL_CM], postDepth: 3, labels: 'day', nodeColor: 0xe8b763 });
   s.addCircuit(holo, -4.86, 17, 2.0, 0.18);
+  /* V3 · vagoneta del escáner sobre la maqueta: su posición, los tramos recorridos y las marcas A/B vienen del panel (mech 's3') */
+  const scanCart = buildCart();
+  const pivot = new THREE.Group();
+  scanCart.root.rotation.y = Math.PI / 2;
+  pivot.add(scanCart.root);
+  holo.group.add(pivot);
+  const trailMat = new THREE.MeshBasicMaterial({ color: 0xe8b763, transparent: true, opacity: 0.85 });
+  const unitBox = new THREE.BoxGeometry(1, 1, 1);
+  const trails = Array.from({ length: 6 }, () => { const m = new THREE.Mesh(unitBox, trailMat); m.visible = false; holo.group.add(m); return m; });
+  const markGeo = new THREE.SphereGeometry(0.55, 12, 8);
+  const markA = new THREE.Mesh(markGeo, new THREE.MeshBasicMaterial({ color: 0xe8b763 }));
+  const markB = new THREE.Mesh(markGeo, new THREE.MeshBasicMaterial({ color: 0x9fe8e4 }));
+  const labA = labelSprite('A', 2.2, '#E8B763', 128, 128);
+  const labB = labelSprite('B', 2.2, '#9fe8e4', 128, 128);
+  for (const o of [markA, markB, labA, labB]) { o.visible = false; holo.group.add(o); }
+  const pa = new THREE.Vector3();
+  const pb = new THREE.Vector3();
+  let cartPos = 0;
+  s.focusPts.holo = { cam: [0, 4.4, 10.8], look: [0, 2.5, 17] };
+  s.updaters.push((dt) => {
+    const m = getMech('s3');
+    const target = Math.max(0, Math.min(6, m.pos ?? 0));
+    cartPos += (target - cartPos) * Math.min(1, dt * 10);
+    const i = Math.min(5, Math.floor(cartPos));
+    const f = cartPos - i;
+    holo.local(i, pa, true);
+    holo.local(i + 1, pb, true);
+    pivot.position.lerpVectors(pa, pb, f);
+    pivot.rotation.z = Math.atan2(pb.y - pa.y, pb.x - pa.x);
+    const lo: number[] = m.lo ?? [];
+    const hi: number[] = m.hi ?? [];
+    for (let k = 0; k < 6; k++) {
+      const f0 = Math.max(k, lo[k] ?? 9);
+      const f1 = Math.min(k + 1, hi[k] ?? -9);
+      const tr = trails[k];
+      tr.visible = f1 > f0;
+      if (!tr.visible) continue;
+      holo.local(k, pa, true);
+      holo.local(k + 1, pb, true);
+      const len = pa.distanceTo(pb);
+      const ang = Math.atan2(pb.y - pa.y, pb.x - pa.x);
+      const mid = ((f0 + f1) / 2 - k) * len;
+      tr.position.set(pa.x + Math.cos(ang) * mid, pa.y + Math.sin(ang) * mid + 0.45, 0);
+      tr.rotation.z = ang;
+      tr.scale.set((f1 - f0) * len, 0.22, 0.9);
+    }
+    const mk = (idx: number | null, ball: THREE.Mesh, lab: THREE.Sprite) => {
+      ball.visible = lab.visible = idx !== null && idx !== undefined;
+      if (!ball.visible) return;
+      holo.local(idx as number, pa, true);
+      ball.position.set(pa.x, pa.y + 1.7, 0);
+      lab.position.set(pa.x, pa.y + 3.1, 0);
+    };
+    mk(m.a, markA, labA);
+    mk(m.b, markB, labB);
+  });
   const hd = holoDisc(1.0, 0x50c8c3);
   s.add(hd.group, -7.5, 21);
   s.add(hd.group.clone(), 7.5, 21);

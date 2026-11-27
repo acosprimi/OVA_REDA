@@ -32,48 +32,51 @@ const run = async () => {
   state.resetProgress();
   state.setState({ mode: 'interacting' });
 
-  // Diagnóstico: primer intento incorrecto, luego correcto en cada reto
+  // V3 · Diagnóstico a ciegas: 5 retos, primera respuesta sin ayuda, sin soluciones hasta el final, finalización automática
+  const { fmtM, DAYS_SHORT } = await import('../src/data/riverData');
   await mount(h(DiagPanel, { phase: 'pre' }));
-  assert.match(text(), /Reto 1 de 4/);
-  assert.ok(!/La diferencia es el valor mayor/.test(text()), 'no se explica antes de la primera respuesta');
+  assert.match(text(), /Reto 1 de 5/);
+  assert.ok(!/Pista/.test([...document.querySelectorAll('button')].map((b) => b.textContent).join('|')), 'V3: el diagnóstico no ofrece pistas');
   const T = A.buildPhase('pre');
-  const slider = document.getElementById('diffslider') as HTMLInputElement;
+  assert.equal(T.length, 5); assert.deepEqual(T.map((t) => t.kind), ['compare', 'locate', 'interval', 'rate', 'conclusion']);
   const setRange = async (el: HTMLInputElement, v: number) => { await act(async () => { const set = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!; set.call(el, String(v)); el.dispatchEvent(new dom.window.Event('input', { bubbles: true })); }); };
-  await setRange(slider, T[0].answerCm - 20);
-  await click(/Registrar respuesta/);
+  await setRange(document.getElementById('diffslider') as HTMLInputElement, T[0].answerCm - 20); // respuesta equivocada a propósito
+  await click(/Registrar y continuar/);
   let rec = state.getState().progress.diag.pre.compare!;
-  assert.equal(rec.firstCorrect, false); assert.equal(rec.attempts, 1);
-  assert.match(text(), /La diferencia es el valor mayor/, 'la explicación aparece después de registrar');
-  await setRange(document.getElementById('diffslider') as HTMLInputElement, T[0].answerCm);
-  await click(/Registrar respuesta/);
-  rec = state.getState().progress.diag.pre.compare!;
-  assert.ok(rec.correct && rec.firstCorrect === false && rec.attempts === 2, 'la primera respuesta se conserva');
-  await click(/Siguiente reto/);
-  assert.match(text(), /Reto 2 de 4/);
+  assert.equal(rec.firstCorrect, false); assert.equal(rec.attempts, 1); assert.ok(rec.answered);
+  assert.ok(!/La diferencia es el valor mayor/.test(text()), 'V3: no se revela la solución tras responder');
+  assert.ok(!/Respuesta esperada|Por qué:/.test(text()), 'V3: sin corrección durante la prueba');
+  assert.match(text(), /Reto 2 de 5/);
   await setRange(document.getElementById('locslider') as HTMLInputElement, T[1].answerCm);
-  await click(/Registrar respuesta/); await click(/Siguiente reto/);
-  assert.match(text(), /Reto 3 de 4/);
-  await click(new RegExp(`${A.buildTask('interval', 'pre').answerCm === 5 ? 'Sáb' : 'x'} → Dom`));
-  await click(/Registrar respuesta/); await click(/Siguiente reto/);
-  assert.match(text(), /Reto 4 de 4/);
-  const con = T[3];
-  const mx = con.statements![con.answerCm];
-  await click(/Vie 3,6/);
+  await click(/Registrar y continuar/);
+  assert.match(text(), /Reto 3 de 5/);
+  await click(new RegExp(`${DAYS_SHORT[T[2].answerCm]} → ${DAYS_SHORT[T[2].answerCm + 1]}`));
+  await click(/Registrar y continuar/);
+  assert.match(text(), /Reto 4 de 5/); assert.match(text(), /tasa media/i);
+  await setRange(document.getElementById('rateslider') as HTMLInputElement, T[3].answerCm);
+  await click(/Registrar y continuar/);
+  assert.match(text(), /Reto 5 de 5/);
+  assert.ok(state.getState().progress.diag.pre.rate!.firstCorrect, 'la tasa media correcta se acepta');
+  // evidencia indiscriminada: marcar TODOS los días + la afirmación correcta NO es una respuesta correcta
+  for (let i = 0; i < 7; i++) await click(new RegExp(`${DAYS_SHORT[i]} ${fmtM(T[4].levels[i], { unit: false }).replace('.', '\\.')}`));
   const radios = [...document.querySelectorAll('input[type=radio]')] as HTMLInputElement[];
-  await act(async () => { radios[con.answerCm].click(); });
-  await click(/Registrar respuesta/);
-  assert.ok(mx.true); assert.ok(state.getState().progress.diag.pre.conclusion!.firstCorrect);
-  await click(/Ver mi resumen/);
-  assert.match(text(), /Tu punto de partida/); assert.ok(state.isDone(state.getState().progress, 's1_diag'), 'el diagnóstico se completa');
-  assert.match(text(), /no una calificación|no tu capacidad/);
-  console.log('ok - diagnóstico interactivo: primera respuesta registrada antes de explicar; resumen sin calificación');
+  await act(async () => { radios[T[4].answerCm].click(); });
+  assert.ok(!state.isDone(state.getState().progress, 's1_diag'));
+  await click(/Registrar y terminar/);
+  assert.equal(state.getState().progress.diag.pre.conclusion!.firstCorrect, false, 'V3: seleccionar todos los días no es evidencia válida');
+  // la finalización quedó registrada AL RESOLVER EL ÚLTIMO RETO (sin pulsar «Ver mi resumen»)
+  assert.ok(state.isDone(state.getState().progress, 's1_diag'), 'V3: el diagnóstico se completa automáticamente');
+  assert.ok(state.phaseDone(state.getState().progress, 'pre'));
+  assert.match(text(), /ahora sí, las soluciones/); assert.match(text(), /Respuesta esperada/);
+  assert.match(text(), /no tu capacidad|no una calificación/);
+  console.log('ok - diagnóstico V3: 5 retos a ciegas, sin soluciones hasta el final, finalización automática');
 
   // Verificación final con datos equivalentes y comparación
   await mount(h(DiagPanel, { phase: 'post', key: 'post' }));
-  assert.match(text(), /Reto 1 de 4/);
+  assert.match(text(), /Reto 1 de 5/);
   const P = A.buildPhase('post');
   await setRange(document.getElementById('diffslider') as HTMLInputElement, P[0].answerCm);
-  await click(/Registrar respuesta/);
+  await click(/Registrar y continuar/);
   assert.ok(state.getState().progress.diag.post.compare!.firstCorrect);
   console.log('ok - verificación final equivalente');
 
@@ -103,7 +106,7 @@ const run = async () => {
   await mount(h(Settings, {}));
   assert.match(text(), /Volumen de la voz/); await click(/Probar voz/);
   await mount(h(Hub, {}));
-  assert.match(text(), /Diagnóstico inicial \(4 retos\)/); assert.match(text(), /Verificación final/);
+  assert.match(text(), /Diagnóstico inicial \(5 retos\)/); assert.match(text(), /Verificación final/);
   console.log('ok - informe, ajustes de voz y modo accesible 2D');
 
   // Subtítulos e interfaz de HUD

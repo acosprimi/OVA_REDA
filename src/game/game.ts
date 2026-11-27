@@ -5,6 +5,7 @@ import { CameraRig } from '../engine/cameraRig';
 import { Collision } from '../engine/collision';
 import { angleDiff, damp, disposeTree, smooth } from '../engine/kit';
 import { QUALITY, resolveQuality, type QualityCfg } from '../core/config';
+import { getFocus } from '../core/mech';
 import { audio } from '../audio/audio';
 import {
   getState, setState, subscribe, patchProgress, say, stationComplete, isDone, saveNow, STATION_ITEMS, closePanel, closeScreen, openScreen, TUT_STEPS,
@@ -99,6 +100,8 @@ export class Game {
   navAhead: THREE.Vector3 | null = null;
   navTarget: THREE.Vector3 | null = null;
   private navTimer = 0;
+  private navPartial = false;
+  private navRetryAt = 0;
   private navGrid: { key: string; grid: NavGrid } | null = null;
   private navLastBuild = new THREE.Vector3(1e9, 0, 1e9);
   private introRun: { cancelled: boolean } | null = null;
@@ -165,6 +168,8 @@ export class Game {
     this.engine.updaters.push((dt, t) => this.update(dt, t));
     this.unsub = subscribe(() => this.onStore());
     document.addEventListener('visibilitychange', this.onVis);
+    this.canvasEl = canvas;
+    canvas.addEventListener('pointerdown', this.onPickDown);
     this.engine.start();
     this.ready = true;
     await set(100, 'Listo');
@@ -602,11 +607,54 @@ export class Game {
     if (this.input.take('help') && (mode === 'walking' || mode === 'driving')) openScreen('help');
   }
 
+  private ray = new THREE.Raycaster();
+  private canvasEl: HTMLCanvasElement | null = null;
+  /** V3 · Manipulación directa en 3D: con un panel acoplado abierto, clicar/tocar válvulas, reguladores, agujas… las acciona. */
+  private onPickDown = (e: PointerEvent) => {
+    const f = getFocus();
+    if (!f || getState().mode !== 'interacting') return;
+    const z = this.zones.get(f.station);
+    if (!z || !z.st.pickables.length) return;
+    const r = (this.canvasEl ?? this.engine.renderer.domElement).getBoundingClientRect();
+    this.ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.engine.camera);
+    const hit = this.ray.intersectObjects(z.st.pickables, true)[0];
+    let o: THREE.Object3D | null = hit?.object ?? null;
+    while (o && !o.userData.onPick) o = o.parent;
+    if (o) {
+      o.userData.onPick();
+      audio.sfx('click');
+    }
+  };
+  private focusLook = new THREE.Vector3();
+  private focusOn = false;
+  /** V3 · Con un panel acoplado abierto la cámara encuadra el mecanismo 3D que se manipula (sin tapar la escena con un modal). */
+  private focusCamera(dt: number): boolean {
+    const f = getFocus();
+    const fp = f ? this.zones.get(f.station)?.st.focusPts[f.name] : undefined;
+    if (!f || !fp || getState().mode !== 'interacting') {
+      this.focusOn = false;
+      return false;
+    }
+    const st = this.zones.get(f.station)!.st;
+    const wp = st.w(fp.cam[0], fp.cam[2], fp.cam[1]);
+    const wl = st.w(fp.look[0], fp.look[2], fp.look[1]);
+    const cam = this.engine.camera;
+    const k = getState().settings.reducedMotion || !this.focusOn ? (this.focusOn ? 1 : 0.35) : 1 - Math.exp(-3.2 * dt);
+    if (!this.focusOn) {
+      this.focusOn = true;
+      this.focusLook.copy(this.pos).add(new THREE.Vector3(0, 1.5, 0));
+    }
+    cam.position.lerp(wp, k);
+    this.focusLook.lerp(wl, k);
+    cam.lookAt(this.focusLook);
+    return true;
+  }
+
   private updateIdle(dt: number) {
     this.ch.pose('idle', dt, 0);
     this.ch.root.position.copy(this.pos);
     this.ch.root.rotation.y = this.heading;
-    this.followCamera(dt);
+    if (!this.focusCamera(dt)) this.followCamera(dt);
     pushHud({ prompt: null });
     audio.setDrive(0, false);
   }
@@ -1036,14 +1084,14 @@ export class Game {
     const B = 'Base Sinú';
     const S = 'SINU-01';
     const beats: { a: number; b: number; sp: string; t: string; act?: string }[] = [
-      { a: 0, b: 1, sp: B, t: 'Bienvenido a la Base Sinú, junto al río Sinú, en el departamento de Córdoba.' },
-      { a: 1, b: 2, sp: B, t: 'Esta estación científica es ficticia, igual que los datos que vas a estudiar.' },
-      { a: 2, b: 3, sp: B, t: 'Aquí se guardan siete registros simulados del nivel del río, uno por cada día de la semana.' },
+      { a: 0, b: 1, sp: B, t: 'Bienvenido a la Base Sinú, una estación científica ficticia junto al río Sinú, en el departamento de Córdoba. Tú eres la investigadora o el investigador de campo que acaba de llegar: un estudiante de décimo grado en su primera expedición.' },
+      { a: 1, b: 2, sp: B, t: 'La estación es imaginaria y los datos también: son registros simulados, hechos para aprender, no mediciones reales del río.' },
+      { a: 2, b: 3, sp: B, t: 'Aquí se guardan siete registros del nivel del agua, uno por cada día de la semana. Pero la comunidad educativa los recibió en bruto: nadie sabe todavía qué cambió ni cuándo.' },
       { a: 3, b: 4, sp: B, t: 'Activando asistente SINU-01.', act: 'wake' },
       { a: 4, b: 5, sp: S, t: 'Hola, soy SINU-01, tu asistente durante esta expedición.' },
-      { a: 5, b: 6, sp: S, t: 'Tenemos siete registros simulados del nivel del río Sinú, pero necesitamos interpretarlos para comprender cómo ha cambiado durante la semana.' },
-      { a: 6, b: 6, sp: S, t: 'Tu misión será recorrer nuestras estaciones científicas, construir gráficas, analizar variaciones y utilizar los datos para elaborar un informe.' },
-      { a: 6, b: 7, sp: S, t: 'Acompáñame hasta la terminal de diagnóstico y comenzaremos.', act: 'go' },
+      { a: 5, b: 6, sp: S, t: 'Ese es el problema: una lista de números no explica nada por sí sola. Para entender cómo cambió el río necesitamos matemáticas: ubicar datos en una gráfica, comparar niveles, calcular variaciones, tasas y rangos.' },
+      { a: 6, b: 6, sp: S, t: 'Tu misión: recorrer seis estaciones, construir y analizar la gráfica, experimentar y, al final, elaborar un informe comprensible para la comunidad educativa. Yo te acompaño con instrucciones breves y subtítulos.' },
+      { a: 6, b: 7, sp: S, t: 'Empecemos con la terminal de diagnóstico: sin nota ni ayudas, solo para saber desde dónde partes. Sigue la línea luminosa.', act: 'go' },
     ];
     for (let i = 0; i < beats.length && !run.cancelled; i++) {
       const bt = beats[i];
@@ -1122,6 +1170,8 @@ export class Game {
     this.navAhead = null;
     this.navGrid = null;
     this.navDist = 0;
+    this.navRetryAt = 0;
+    this.navPartial = false;
     this.navLastBuild.set(1e9, 0, 1e9);
     this.route?.setPath(null);
     this.route?.setMarker(null);
@@ -1242,23 +1292,29 @@ export class Game {
     const dist = obj.cartDist ? Math.hypot(this.cart.root.position.x - me.x, this.cart.root.position.z - me.z) : Math.hypot(obj.pos.x - me.x, obj.pos.z - me.z);
     const reached = dist < obj.r * 0.85;
     this.navTarget = obj.cartDist ? this.cart.root.position.clone().add(new THREE.Vector3(0, 2.2, 0)) : obj.pos.clone().add(new THREE.Vector3(0, 2.2, 0));
-    const changed = obj.id !== this.navObjId;
-    let need = changed || !this.navPts;
+    // V3 · el identificador incluye la estación: «cart» se repite en todas y antes no se recalculaba al cambiar de estación
+    const oid = `${k}:${obj.id}`;
+    const changed = oid !== this.navObjId;
+    const grid = this.gridFor(k);
+    const goal = obj.cartDist ? { x: this.cart.root.position.x, z: ST[k].cz + 3.2 } : { x: obj.pos.x, z: obj.pos.z };
+    let need = changed || (!this.navPts && t >= this.navRetryAt);
     let deviated = false;
     if (!need && this.navPts) {
       const pr = projectOnPath(this.navPts, me);
       if (pr.dist > 2.6) {
         need = true;
         deviated = true;
+      } else if (grid && !grid.validate(this.navPts)) {
+        need = true; // la cuadrícula cambió (p. ej. la vagoneta se movió) y la ruta ya atraviesa un obstáculo
       }
     }
     if (reached) {
       if (!this.navReached) {
         this.navReached = true;
-        voice.say(`Llegaste a ${obj.label}. ${this.nearHint(obj.id)}`, { topic: 'nav', priority: 1, key: 'arrive:' + obj.id, cooldown: 40000 });
+        voice.say(`Llegaste a ${obj.label}. ${this.nearHint(obj.id)}`, { topic: 'nav', priority: 1, key: 'arrive:' + oid, cooldown: 40000 });
       }
       this.navPts = null;
-      this.navObjId = obj.id;
+      this.navObjId = oid;
       this.route.setPath(null);
       this.route.setMarker(obj.pos, obj.label, 4);
       this.route.setVisible(true);
@@ -1268,15 +1324,15 @@ export class Game {
     }
     this.navReached = false;
     if (need) {
-      const grid = this.gridFor(k);
-      const goal = obj.cartDist ? { x: this.cart.root.position.x, z: ST[k].cz + 3.2 } : { x: obj.pos.x, z: obj.pos.z };
-      const path = grid?.find(me, goal) ?? null;
-      this.navPts = path;
-      this.navObjId = obj.id;
+      const res = grid?.findEx(me, goal) ?? null;
+      this.navPts = res?.path ?? null;
+      this.navObjId = oid;
+      this.navPartial = !!res?.partial;
+      this.navRetryAt = res ? 0 : t + 1.5; // sin ruta: no se recalcula en cada fotograma
       this.navLastBuild.set(1e9, 0, 1e9);
       if (changed) {
-        const len = path ? pathLength(path) : dist;
-        voice.say(`Siguiente objetivo: ${obj.label}. Sigue la ruta luminosa; está a ${Math.round(len)} metros.`, { topic: 'nav', priority: 1, key: 'obj:' + obj.id, cooldown: 45000 });
+        const len = res ? pathLength(res.path) : dist;
+        voice.say(`Siguiente objetivo: ${obj.label}. Sigue la ruta luminosa; está a ${Math.round(len)} metros.${this.navPartial ? ' El acceso directo está bloqueado: te llevo hasta el punto más cercano.' : ''}`, { topic: 'nav', priority: 1, key: 'obj:' + oid, cooldown: 45000 });
       } else if (deviated) {
         this.navRecalc++;
         voice.say('Recalculando la ruta.', { topic: 'nav', priority: 0, key: 'recalc', cooldown: 15000 });
@@ -1321,6 +1377,7 @@ export class Game {
     saveNow();
     this.unsub?.();
     document.removeEventListener('visibilitychange', this.onVis);
+    this.canvasEl?.removeEventListener('pointerdown', this.onPickDown);
     this.input.detach();
     this.zones.forEach((z) => {
       z.sc.dispose();

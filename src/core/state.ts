@@ -126,7 +126,19 @@ const savedProgress = load<Progress>(KEY);
 export function mergeProgress(saved: Partial<Progress>): Progress {
   const f = freshProgress();
   const p = { ...f, ...saved } as Progress;
-  p.diag = { pre: saved.diag?.pre ?? {}, post: saved.diag?.post ?? {} };
+  const mig = (r: PhaseRecord | undefined): PhaseRecord => {
+    const o: PhaseRecord = {};
+    for (const k of Object.keys(r ?? {}) as (keyof PhaseRecord)[]) {
+      const t = r![k]!;
+      o[k] = { ...t, answered: t.answered ?? (t.correct || t.attempts > 0) };
+    }
+    return o;
+  };
+  p.diag = { pre: mig(saved.diag?.pre), post: mig(saved.diag?.post) };
+  p.s2Points = Array.from({ length: 7 }, (_, i) => !!saved.s2Points?.[i]);
+  p.s2Values = Array.from({ length: 7 }, (_, i) => saved.s2Values?.[i] ?? null);
+  p.s3Seen = Array.from({ length: 6 }, (_, i) => !!saved.s3Seen?.[i]);
+  if (!Array.isArray(saved.exp) || saved.exp.length !== 7) p.exp = f.exp;
   p.report = { ...f.report, ...(saved.report ?? {}) };
   // una partida V1 con progreso no vuelve a ver la introducción
   if (saved.introDone === undefined && (saved.started || Object.keys(saved.items ?? {}).length)) p.introDone = true;
@@ -225,14 +237,24 @@ export function clearMessage() {
 }
 
 /* ---------------------------- Interfaz de modo ---------------------------- */
-export function openPanel(id: string) {
+/** Paneles que no requieren el diagnóstico inicial (el propio diagnóstico y la ayuda de SINU-01). */
+const PRE_DIAG_OK = new Set(['s1_diag', 'drone']);
+export const diagnosticDone = (p: Progress) => isDone(p, 's1_diag');
+/** ¿Puede abrirse este panel? Ninguna actividad de enseñanza se abre antes del diagnóstico inicial (3D y modo accesible). */
+export const canOpenPanel = (id: string, p: Progress) => PRE_DIAG_OK.has(id.split(':')[0]) || diagnosticDone(p);
+export function openPanel(id: string): boolean {
   const s = getState();
+  if (!canOpenPanel(id, s.progress)) {
+    void voice.say('Antes de usar este instrumento completa el diagnóstico inicial en la terminal de la Base Sinú. No tiene nota: me ayuda a saber cómo acompañarte.', { topic: 'gate', priority: 3, key: 'gate-diag', cooldown: 8000, speaker: 'SINU-01' });
+    return false;
+  }
   introducePanel(id);
   if (s.screen === 'hub') {
     setState({ panel: id });
-    return;
+    return true;
   }
   setState({ panel: id, prevMode: s.mode === 'interacting' || s.mode === 'results' ? s.prevMode : s.mode, mode: id === 's6_report' ? 'results' : 'interacting' });
+  return true;
 }
 const PANEL_ITEM: Record<string, string> = { s2_console: 's2_points', s3_scanner: 's3_scan', s3_rates: 's3_rate', s4_lab: 's4_e1' };
 /** SINU-01 presenta el panel: explicación completa si hay que reforzar; solo una frase si ya domina la habilidad. */
@@ -247,9 +269,11 @@ function introducePanel(id: string) {
   if (sup === 'minimo' && seen) return;
   void voice.say(sup === 'minimo' ? pi.short : pi.full, { topic: 'panel', priority: 1, key: 'panel:' + base, cooldown: 120000, speaker: 'SINU-01' });
 }
-export function closePanel() {
+/** Cierra el panel actual. Con `only`, solo si sigue abierto ese panel (evita cerrar otro abierto después por un temporizador). */
+export function closePanel(only?: string) {
   const s = getState();
   if (!s.panel) return;
+  if (only && s.panel.split(':')[0] !== only) return;
   if (s.screen === 'hub') {
     setState({ panel: null, highlightSeg: null });
     return;
@@ -287,6 +311,7 @@ export function markDone(id: string) {
     return { items: { ...p.items, [id]: it } };
   });
   afterProgress();
+  saveNow(); // un hito (actividad completada) se guarda al instante: cerrar o recargar justo después no pierde nada
 }
 export const isDone = (p: Progress, id: string) => !!p.items[id]?.done;
 
@@ -345,13 +370,25 @@ export interface Report {
   };
   /** exactitud de las comprobaciones por habilidad (descriptiva; no equivale al dominio final) */
   skills: { id: string; name: string; accuracy: number | null; hints: number; reinforce: boolean }[];
+  /** V3 · indicadores SEPARADOS (ninguno equivale por sí solo al dominio matemático). */
+  breakdown: {
+    diagnosticPre: { done: boolean; firstCorrect: number; total: number };
+    firstAttemptPractice: { clean: number; done: number };
+    incorrectAnswers: number;
+    activitiesRetried: number;
+    hintsUsed: number;
+    finalVerification: { done: boolean; firstCorrect: number; total: number };
+    improved: string[];
+    kept: string[];
+    toReview: string[];
+  };
   reinforce: { skill: SkillId; name: string; reason: string }[];
   medals: { id: string; name: string; earned: boolean; why: string }[];
   status: string;
   statusNote: string;
 }
 
-export const phaseDone = (p: Progress, ph: 'pre' | 'post') => TASK_KINDS.every((k) => p.diag?.[ph]?.[k]?.correct);
+export const phaseDone = (p: Progress, ph: 'pre' | 'post') => TASK_KINDS.every((k) => p.diag?.[ph]?.[k]?.answered);
 
 function changeText(a: Level | null, b: Level | null): string {
   if (!a || !b) return '—';
@@ -387,6 +424,18 @@ export function computeReport(p: Progress): Report {
     .map((k) => ({ skill: k, name: SKILL_NAMES[k], pre: pre[k] ?? null, post: post[k] ?? null, change: changeText(pre[k] ?? null, post[k] ?? null) }));
   const firstCount = (ph: 'pre' | 'post') => TASK_KINDS.filter((k) => p.diag?.[ph]?.[k]?.firstCorrect).length;
   const complete = doneCount === GRADED.length && isDone(p, 's6_post') && isDone(p, 's1_diag');
+  const incorrectAnswers = GRADED.reduce((a, id) => a + (p.items[id]?.wrong ?? 0), 0);
+  const activitiesRetried = GRADED.filter((id) => (p.items[id]?.wrong ?? 0) > 0).length;
+  const improved = rows.filter((r) => r.change.startsWith('Avanzó')).map((r) => r.name);
+  const kept = rows.filter((r) => r.change === 'Se mantuvo').map((r) => r.name);
+  const toReview = rows.filter((r) => r.change === 'Conviene repasar' || (r.post === 'apoyo')).map((r) => r.name);
+  const breakdown = {
+    diagnosticPre: { done: phaseDone(p, 'pre'), firstCorrect: firstCount('pre'), total: TASK_KINDS.length },
+    firstAttemptPractice: { clean, done: closed.length },
+    incorrectAnswers, activitiesRetried, hintsUsed: hints,
+    finalVerification: { done: phaseDone(p, 'post'), firstCorrect: firstCount('post'), total: TASK_KINDS.length },
+    improved, kept, toReview,
+  };
   const medals = [
     { id: 'm1', name: 'Lector de niveles', earned: stationComplete(p, 0), why: 'Completaste la Base Sinú: diagnóstico, comparación, lectura de la regla y orden cronológico.' },
     { id: 'm2', name: 'Cartógrafo de coordenadas', earned: stationComplete(p, 1), why: 'Construiste la gráfica de siete puntos con ejes y unidades correctos.' },
@@ -404,7 +453,7 @@ export function computeReport(p: Progress): Report {
   return {
     doneCount, total: GRADED.length, complete, firstTry: { clean, done: closed.length }, challengeFirstTry, challengeDone, retries, hints,
     diag: { preDone: phaseDone(p, 'pre'), postDone: phaseDone(p, 'post'), preFirst: firstCount('pre'), postFirst: firstCount('post'), rows },
-    skills, reinforce: reinforcements(p), medals, status, statusNote,
+    skills, breakdown, reinforce: reinforcements(p), medals, status, statusNote,
   };
 }
 export { LEVEL_LABEL, skillLevels };
@@ -445,4 +494,18 @@ export function closeScreen() {
 }
 export function clearScreens() {
   screenStack.length = 0;
+}
+
+/* ---------------------------- Guardado robusto ---------------------------- */
+// El guardado normal está retrasado 250 ms: se fuerza al ocultar/cerrar/recargar la página para no perder progreso.
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  const flush = () => {
+    window.clearTimeout(saveTimer);
+    saveNow();
+  };
+  window.addEventListener('pagehide', flush);
+  window.addEventListener('beforeunload', flush);
+  document.addEventListener?.('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flush();
+  });
 }

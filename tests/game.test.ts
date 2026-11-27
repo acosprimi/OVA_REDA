@@ -48,6 +48,9 @@ const run = async () => {
   game.pos.set(ST[0].cx + 14, ST[0].y, ST[0].cz + 5.5); frame(5);
   assert.ok(getHud().prompt?.includes('Sensor'), 'prompt contextual: ' + getHud().prompt);
   game.input.pulse('interact'); frame(2);
+  assert.equal(state.getState().panel, null, 'V3: sin diagnóstico inicial no se abre ninguna actividad de enseñanza');
+  state.markDone('s1_diag');
+  game.input.pulse('interact'); frame(2);
   assert.equal(state.getState().panel, 's1_sensor'); assert.equal(state.getState().mode, 'interacting');
   game.input.keys.add('w'); const pp = game.pos.clone(); frame(30); assert.ok(game.pos.distanceTo(pp) < 0.01, 'con una consola abierta el personaje no se mueve'); game.input.keys.clear();
   state.closePanel(); assert.equal(state.getState().mode, 'walking');

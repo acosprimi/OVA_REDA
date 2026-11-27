@@ -7,11 +7,11 @@ import { OFFICIAL_CM, computeStats, fmtM, fmtVar, DAYS } from '../data/riverData
 const OFF = computeStats(OFFICIAL_CM);
 
 export const STATION_INTRO: string[] = [
-  'Estamos en la Base Sinú. Los datos del río son simulados. Primero, el diagnóstico: no tiene nota, solo me ayuda a saber cómo acompañarte.',
-  'Taller de coordenadas. Ubica los siete puntos con día y nivel; los brazos robóticos ensamblarán el circuito según tus decisiones.',
-  'Circuito de variaciones. Con el escáner analizarás cada tramo. Recuerda: variación es valor final menos valor inicial.',
-  'Laboratorio hidrológico. Haz una predicción, modifica los depósitos y observa la gráfica. Es una simulación matemática, no un modelo físico del río.',
-  'Sector de calibración. Cinco mecanismos esperan tu medición. Puedes pedir pistas cuando quieras.',
+  'Base Sinú. Los datos del río son simulados y tu misión es interpretarlos para un informe a la comunidad educativa. Primero, el diagnóstico: cinco retos sin nota ni ayudas; me dicen cómo acompañarte.',
+  'Taller de coordenadas. Cada registro es una pareja día–nivel. Colócala con el cursor en la pizarra: los brazos robóticos ensamblan el riel donde tú lo decidas; si te equivocas, verás el error en el taller.',
+  'Circuito de variaciones. Conduce la vagoneta del escáner por la maqueta, mira cómo cambia la altura, marca A y B y calcula diferencias y tasas medias.',
+  'Laboratorio hidrológico. Predice, abre válvulas y gira reguladores en los depósitos, y comprueba qué pasa con la gráfica y el riel experimental. Es una simulación matemática, no un modelo físico del río.',
+  'Sector de calibración. Cinco mecanismos distintos: un dron, una grúa, agujas ferroviarias, un pistón y dos reguladores. Cada uno reacciona a lo que haces. Puedes pedir pistas cuando quieras.',
   'Observatorio del Sinú. Es hora de argumentar con datos: elige evidencias, explica con tus palabras y compara con tu punto de partida.',
 ];
 
@@ -20,8 +20,8 @@ export const WELCOME_BACK = 'Bienvenido de nuevo a la expedición. Te muestro el
 /** Explicaciones al abrir un panel: `full` la primera vez o si hay que reforzar; `short` si ya domina la habilidad. */
 export const PANEL_INTRO: Record<string, { full: string; short: string }> = {
   s1_diag: {
-    full: 'Cuatro retos cortos. Mueve, toca y elige: tu primera respuesta queda registrada antes de ver explicaciones, y no se califica.',
-    short: 'Cuatro retos cortos de punto de partida.',
+    full: 'Cinco retos cortos: comparar, ubicar, elegir un tramo, calcular una tasa y elegir una conclusión con evidencia. Tu primera respuesta queda registrada sin ayudas y no se te dirá si acertaste hasta el final. No se califica.',
+    short: 'Cinco retos de punto de partida, sin ayudas.',
   },
   s1_sensor: {
     full: 'Para saber si el agua aumentó o disminuyó, compara dos registros: si el segundo es mayor, hubo aumento.',
@@ -40,26 +40,26 @@ export const PANEL_INTRO: Record<string, { full: string; short: string }> = {
     short: 'Carga los siete registros.',
   },
   s2_console: {
-    full: 'Cada punto es un par: día en el eje horizontal y nivel en el eje vertical. Ubícalos y los brazos robóticos construirán el circuito.',
+    full: 'Cada punto es un par: el día va en el eje horizontal y el nivel, en metros, en el eje vertical. Mueve el cursor ámbar con las flechas o los botones y pulsa Colocar pieza: un brazo robótico llevará la pieza adonde decidiste.',
     short: 'Ubica cada par día–nivel.',
   },
   s3_scanner: {
-    full: 'Elige un tramo y calcula su variación: valor final menos valor inicial. Si es positiva hay aumento; si es negativa, disminución.',
+    full: 'Haz que la vagoneta recorra un tramo con las flechas o el deslizador. Marca A y B para comparar alturas: diferencia es B menos A; si es positiva hay aumento, si es negativa, disminución.',
     short: 'Calcula final menos inicial.',
   },
   s3_rates: {
-    full: 'La tasa media divide la variación entre los días transcurridos. La variación total y la tasa media no son lo mismo.',
+    full: 'La tasa media divide la variación entre los días transcurridos y se mide en metros por día. Mide con el escáner (marcas A y B) y compara con tu cálculo.',
     short: 'Divide la variación entre los días.',
   },
   s4_lab: {
-    full: 'Haz una predicción, no importa si no estás seguro. Luego mueve los depósitos y comprueba qué pasa con la gráfica.',
+    full: 'Haz una predicción; equivocarse es parte del método. Luego abre la válvula de entrada o el desagüe, o gira el regulador, y comprueba en los depósitos, la gráfica y el riel si tu predicción se cumple.',
     short: 'Predice y comprueba.',
   },
-  s5_c1: { full: 'Ubica la baliza sobre el día de mayor nivel: el máximo se compara con todos los días.', short: 'Busca el máximo.' },
-  s5_c2: { full: 'Baja el sensor hasta el día de menor nivel: el mínimo es el valor más bajo de todos.', short: 'Busca el mínimo.' },
-  s5_c3: { full: 'Cambia la aguja de vía según el signo de la variación del tramo.', short: 'Mira el signo de la variación.' },
-  s5_c4: { full: 'Calcula la diferencia entre dos días y ajusta el pistón a ese valor.', short: 'Calcula la diferencia.' },
-  s5_c5: { full: 'Calibra el núcleo: el rango es máximo menos mínimo, y la variación neta es domingo menos lunes.', short: 'Rango y variación neta.' },
+  s5_c1: { full: 'Pilota el dron con las flechas: izquierda y derecha cambian el día; arriba y abajo, la altura. Suelta la baliza sobre el punto más alto: el máximo se compara con los siete días.', short: 'Pilota el dron al máximo.' },
+  s5_c2: { full: 'Opera la grúa: mueve el carro, baja el gancho y lee el contacto con el riel en cada día. Suelta el sensor en el punto más bajo: el mínimo es el menor de los siete valores.', short: 'Con la grúa, busca el mínimo.' },
+  s5_c3: { full: 'Cada aguja corresponde a un tramo. Acciónala (en el panel o tocándola) y mira cómo el vagón de prueba sube o baja. Fija la vía en el mayor incremento: la variación positiva más grande.', short: 'Prueba las agujas; busca el mayor incremento.' },
+  s5_c4: { full: 'Sube o baja el pistón hidráulico: el extremo del puente se mueve con él. Llévalo al nivel del domingo, deja rodar la bola de prueba y describe el tramo: si baja, es una disminución y su variación es negativa.', short: 'Ajusta el pistón; interpreta la disminución.' },
+  s5_c5: { full: 'Mueve el regulador A hasta el nivel máximo y el B hasta el mínimo: dos planos de luz cruzan la maqueta. La columna entre ellos es el rango: máximo menos mínimo.', short: 'A en el máximo, B en el mínimo; calcula el rango.' },
   s6_claim: {
     full: `Una afirmación dice que el río creció toda la semana porque el domingo superó al lunes. Compruébala con los datos: hubo ${OFF.dec} intervalos de disminución.`,
     short: 'Comprueba la afirmación con los datos.',
@@ -69,8 +69,8 @@ export const PANEL_INTRO: Record<string, { full: string; short: string }> = {
     short: 'Elige evidencias y explica con tus palabras.',
   },
   s6_post: {
-    full: 'Cuatro retos equivalentes a los del inicio, con otra semana simulada. Sirven para comparar tu punto de partida con lo que aprendiste.',
-    short: 'Cuatro retos finales equivalentes a los iniciales.',
+    full: 'Cinco retos equivalentes a los del inicio, con otra semana simulada y sin ayudas. Sirven para comparar tu punto de partida con lo que aprendiste.',
+    short: 'Cinco retos finales equivalentes a los iniciales.',
   },
   s6_report: { full: 'Este es tu informe: se calcula con lo que hiciste durante la sesión.', short: 'Este es tu informe.' },
 };

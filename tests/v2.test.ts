@@ -101,7 +101,8 @@ const run = async () => {
   const around = wall.find({ x: 5, z: 5 }, { x: 35, z: 5 })!;
   assert.ok(around && pathLength(around) > 30 + 5, 'rodea un muro en lugar de línea recta');
   assert.ok(around.some((p) => p.z > 15.5), 'pasa por la abertura');
-  assert.equal(new NavGrid(box(0, 40, 0, 20), [box(18, 22, 0, 20)], 0.6, 0.5).find({ x: 5, z: 5 }, { x: 35, z: 5 }), null, 'sin camino si está cerrado');
+  const closed = new NavGrid(box(0, 40, 0, 20), [box(18, 22, 0, 20)], 0.6, 0.5).findEx({ x: 5, z: 5 }, { x: 35, z: 5 });
+  assert.ok(closed && closed.partial && closed.path[closed.path.length - 1].x < 18, 'V3: destino inalcanzable → ruta parcial hasta el punto alcanzable más cercano (no null ni a través del muro)');
   ok('A*: rodea obstáculos y detecta rutas imposibles');
 
   /* ---------- evaluación, diagnóstico y persistencia ---------- */

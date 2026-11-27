@@ -70,6 +70,7 @@ npx tsx tests/world.test.ts   # construcción/animación/liberación del grafo 3
 npx tsx tests/game.test.ts    # simulación de partida: caminar, colisiones, interacción, conducción, bloqueos
 npx tsx tests/v2.test.ts      # V2: voz, rutas A*, intro, tutorial, diagnóstico, evaluación, persistencia, autoverificación matemática
 npx tsx tests/ui.test.tsx     # V2: paneles y HUD con jsdom
+npx tsx tests/v3.test.ts      # V3: evidencia, tasa media, puerta del diagnóstico, rutas validadas, válvulas, escáner, persistencia, informe
 ```
 Ver `INFORME.md` para el detalle de lo probado y lo no probado.
 

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react';
 import { DAYS, DAYS_SHORT, fmtM, describeGraph, intervalName } from '../../data/riverData';
 import {
   LEVEL_LABEL, SKILL_NAMES, TASK_KINDS, buildPhase, checkAnswer, describeAnswer, levelOf, phaseLevels,
@@ -9,13 +9,6 @@ import { audio } from '../../audio/audio';
 import { Btn, Icon, Shell } from '../components';
 
 type Ans = { value?: number; interval?: number; statement?: number; evidence?: number[] };
-
-const HINT: Record<string, string> = {
-  compare: 'Alinea mentalmente los dos niveles con la regla: la diferencia es lo que sobra en el depósito más alto.',
-  locate: 'Primero busca la columna del día; después sube hasta la altura del valor en el eje vertical.',
-  interval: 'Fíjate en los tramos donde la línea baja y compara cuánto baja cada uno.',
-  conclusion: 'Una conclusión válida se puede comprobar con un dato concreto (día y valor) de la gráfica.',
-};
 
 /* ---------------------------------- gráfico base ---------------------------------- */
 const W = 440;
@@ -179,49 +172,79 @@ function GraphSelect({ t, mode, selInterval, selDays, onInterval, onDay, disable
   );
 }
 
+function RateTask({ t, onChange, disabled }: { t: TaskSpec; onChange: (a: Ans) => void; disabled: boolean }) {
+  const [v, setV] = useState(0);
+  const a = t.a!;
+  const b = t.b!;
+  const days = b - a;
+  const set = (n: number) => {
+    const c = Math.max(-60, Math.min(60, Math.round(n / 5) * 5));
+    setV(c);
+    onChange({ value: c });
+  };
+  const fmtR = (cm: number) => `${cm > 0 ? '+' : cm < 0 ? '−' : ''}${(Math.abs(cm) / 100).toFixed(2).replace('.', ',')} m/día`;
+  const endCm = t.levels[a] + v * days;
+  return (
+    <div className="space-y-2">
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-h-80 rounded-xl bg-[#071b1d] border border-white/15" role="img"
+        aria-label={`Gráfica con el intervalo de ${DAYS[a]} (${fmtM(t.levels[a])}) a ${DAYS[b]} (${fmtM(t.levels[b])}), ${days} días. La línea ámbar muestra el cambio que produciría la tasa elegida.`}>
+        <Axes />
+        <polyline fill="none" stroke="#50C8C3" strokeOpacity={0.5} strokeWidth={2} points={t.levels.map((cm, i) => `${sx(i)},${sy(cm)}`).join(' ')} />
+        {t.levels.map((cm, i) => <circle key={i} cx={sx(i)} cy={sy(cm)} r={i === a || i === b ? 7 : 4} fill={i === a || i === b ? '#E8B763' : '#50C8C3'} />)}
+        <line x1={sx(a)} y1={sy(t.levels[a])} x2={sx(b)} y2={sy(Math.max(Y0, Math.min(Y1, endCm)))} stroke="#E8B763" strokeWidth={4} strokeDasharray="7 4" />
+        <line x1={sx(a)} y1={sy(t.levels[a])} x2={sx(b)} y2={sy(t.levels[a])} stroke="#fff" strokeOpacity={0.5} strokeDasharray="3 4" />
+        <text x={(sx(a) + sx(b)) / 2} y={sy(t.levels[a]) + 16} textAnchor="middle" fontSize={11} fill="#F3EEE0">{days} días</text>
+      </svg>
+      <div className="flex items-center gap-3 flex-wrap">
+        <label htmlFor="rateslider" className="font-semibold">Tasa media elegida:</label>
+        <input id="rateslider" type="range" min={-60} max={60} step={5} value={v} disabled={disabled} onChange={(e) => set(Number(e.target.value))} className="flex-1 min-w-[10rem] h-9 accent-[#E8B763]" aria-valuetext={fmtR(v)} />
+        <Btn disabled={disabled} onClick={() => set(v - 5)} title="Disminuir 0,05 m/día"><Icon name="minus" size={16} /></Btn>
+        <Btn disabled={disabled} onClick={() => set(v + 5)} title="Aumentar 0,05 m/día"><Icon name="plus" size={16} /></Btn>
+        <output className="font-bold tabular-nums text-[#E8B763] w-28">{fmtR(v)}</output>
+      </div>
+      <p className="text-sm text-[#F3EEE0]/75">La línea ámbar muestra a dónde llegaría el nivel si cambiara esa cantidad cada día durante {days} días.</p>
+    </div>
+  );
+}
+
 /* ---------------------------------- registro ---------------------------------- */
 const taught = (p: Progress) => ['s1_sensor', 's1_ruler', 's1_records', 's1_terminal', 's2_axes'].some((id) => (p.items[id]?.checks ?? 0) > 0);
 
-function register(phase: Phase, t: TaskSpec, ans: Ans, hints: number, evidence?: number[]) {
+/** Texto de la respuesta correcta (solo se muestra en el resumen, al terminar). */
+function correctText(t: TaskSpec): string {
+  if (t.kind === 'interval') return intervalName(t.answerCm);
+  if (t.kind === 'conclusion') return `«${t.statements![t.answerCm].text}» · evidencia: ${t.statements![t.answerCm].evidence.map((i) => DAYS[i]).join(', ')}`;
+  return describeAnswer(t, { value: t.answerCm });
+}
+
+/**
+ * V3 · Registra la PRIMERA (y única) respuesta del reto, sin ayuda y sin corregir.
+ * Devuelve true si se acertó, pero la interfaz no lo comunica hasta el resumen final.
+ */
+export function registerAnswer(phase: Phase, t: TaskSpec, ans: Ans): boolean {
   const ok = checkAnswer(t, ans);
   patchProgress((p) => {
-    const cur = p.diag[phase][t.kind];
-    const rec: TaskRecord = cur
-      ? { ...cur }
-      : { firstAnswer: describeAnswer(t, ans), firstCorrect: ok, attempts: 0, correct: false, hints: 0, evidence, afterInstruction: phase === 'pre' ? taught(p) : undefined };
-    rec.attempts += 1;
-    rec.hints = Math.max(rec.hints, hints);
-    if (ok) rec.correct = true;
+    if (p.diag[phase][t.kind]?.answered) return {};
+    const rec: TaskRecord = {
+      firstAnswer: describeAnswer(t, ans), firstCorrect: ok, attempts: 1, correct: ok, hints: 0, evidence: ans.evidence, answered: true,
+      wrongAnswers: ok ? 0 : 1, afterInstruction: phase === 'pre' ? taught(p) : undefined,
+    };
     return { diag: { ...p.diag, [phase]: { ...p.diag[phase], [t.kind]: rec } } };
   });
   return ok;
-}
-function giveUp(phase: Phase, t: TaskSpec) {
-  patchProgress((p) => {
-    const cur = p.diag[phase][t.kind];
-    if (!cur) return {};
-    return { diag: { ...p.diag, [phase]: { ...p.diag[phase], [t.kind]: { ...cur, correct: true, assisted: true } } } };
-  });
 }
 
 export function DiagPanel({ phase }: { phase: Phase }) {
   const p = useStore((s) => s.progress);
   const tasks = useMemo(() => buildPhase(phase), [phase]);
   const rec = p.diag[phase];
-  const first = Math.max(0, tasks.findIndex((t) => !rec[t.kind]?.correct));
-  const allDone = tasks.every((t) => rec[t.kind]?.correct);
-  const [idx, setIdx] = useState(allDone ? tasks.length : first);
+  const idx = tasks.findIndex((t) => !rec[t.kind]?.answered); // -1 = todos respondidos
   const [ans, setAns] = useState<Ans>({});
-  const [hints, setHints] = useState(0);
   const [ev, setEv] = useState<number[]>([]);
   const [stmt, setStmt] = useState<number | null>(null);
   const [itv, setItv] = useState<number | null>(null);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const itemId = phase === 'pre' ? 's1_diag' : 's6_post';
-  const t = tasks[idx];
-  const r = t ? rec[t.kind] : undefined;
-  const attempted = !!r;
-  const solved = !!r?.correct;
+  const t = idx >= 0 ? tasks[idx] : undefined;
 
   const current = (): Ans => {
     if (!t) return {};
@@ -233,52 +256,45 @@ export function DiagPanel({ phase }: { phase: Phase }) {
 
   const submit = () => {
     if (!t) return;
-    const a = current();
-    const ok = register(phase, t, a, hints, a.evidence);
-    audio.sfx(ok ? 'ok' : 'click');
-    const txt = ok
-      ? `Respuesta registrada. ${t.explain}`
-      : `Tu respuesta quedó registrada como punto de partida; no pasa nada. ${t.explain} Puedes intentarlo otra vez.`;
-    setMsg({ ok, text: txt });
-    say(txt, { topic: 'diag', priority: 2, key: `diag:${phase}:${t.kind}:${r?.attempts ?? 0}`, cooldown: 0 });
-  };
-  const goNext = () => {
-    const n = idx + 1;
-    setMsg(null); setAns({}); setHints(0); setEv([]); setStmt(null); setItv(null);
-    if (n >= tasks.length) {
-      setIdx(tasks.length);
+    registerAnswer(phase, t, current());
+    audio.sfx('click');
+    setAns({}); setEv([]); setStmt(null); setItv(null);
+    const last = idx === tasks.length - 1;
+    if (last) {
+      // V3 · la finalización se registra AL RESOLVER EL ÚLTIMO RETO, no al pulsar «Ver mi resumen»: cerrar el panel no bloquea la expedición.
       markDone(itemId);
       audio.sfx('medal');
-      const lv = phaseLevels(getRec());
+      const lv = phaseLevels(getState().progress.diag[phase]);
       const need = Object.entries(lv).filter(([, v]) => v === 'apoyo').map(([k]) => SKILL_NAMES[k as keyof typeof SKILL_NAMES].toLowerCase());
       const ok = Object.entries(lv).filter(([, v]) => v === 'seguro').map(([k]) => SKILL_NAMES[k as keyof typeof SKILL_NAMES].toLowerCase());
       say(phase === 'pre'
-        ? `Gracias. Este es tu punto de partida, no una nota. ${need.length ? `Te daré más ejemplos en: ${need.join(', ')}.` : ''} ${ok.length ? `Iré más rápido en: ${ok.join(', ')}.` : ''} Ahora exploremos los instrumentos de la base.`
-        : 'Verificación final completada. Compara con tu punto de partida en el informe.', { topic: 'diag', priority: 2 });
-    } else setIdx(n);
+        ? `Gracias, quedó registrado tu punto de partida. No es una nota. ${need.length ? `Te daré más ejemplos y pistas en: ${need.join(', ')}.` : ''} ${ok.length ? `Iré más rápido en: ${ok.join(', ')}.` : ''} Ya puedes usar los instrumentos de la base.`
+        : 'Verificación final registrada. Compara con tu punto de partida en el informe.', { topic: 'diag', priority: 3 });
+    } else say(`Respuesta registrada. Reto ${idx + 2} de ${tasks.length}.`, { topic: 'diag', priority: 1, key: `diag-next-${phase}-${idx}`, cooldown: 0 });
   };
-  const getRec = () => getState().progress.diag[phase];
+  const answeredCount = tasks.filter((k) => rec[k.kind]?.answered).length;
   return (
     <Shell title={phase === 'pre' ? 'Terminal de diagnóstico · punto de partida' : 'Verificación final · retos equivalentes'}
-      subtitle={phase === 'pre' ? 'Sin nota: tu primera respuesta nos ayuda a saber cómo acompañarte. SINU-01 adaptará sus pistas.' : 'Cuatro retos equivalentes a los del inicio con otra semana de datos simulados.'} wide>
-      <div className="flex gap-2 items-center" role="list" aria-label="Progreso de los cuatro retos">
+      subtitle={phase === 'pre' ? 'Sin nota y sin ayudas: tu primera respuesta nos dice cómo acompañarte. No se muestran soluciones hasta terminar los cinco retos.' : 'Cinco retos equivalentes a los del inicio, con otra semana de datos simulados. Sin ayudas hasta terminar.'} wide>
+      <div className="flex gap-2 items-center" role="list" aria-label="Progreso de los retos">
         {tasks.map((k, i) => (
-          <span key={k.kind} role="listitem" className={`flex-1 h-2 rounded ${rec[k.kind]?.correct ? 'bg-[#7ee08a]' : i === idx ? 'bg-[#E8B763]' : 'bg-white/20'}`} aria-label={`Reto ${i + 1} ${rec[k.kind]?.correct ? 'completado' : i === idx ? 'actual' : 'pendiente'}`} />
+          <span key={k.kind} role="listitem" className={`flex-1 h-2 rounded ${rec[k.kind]?.answered ? 'bg-[#7ee08a]' : i === idx ? 'bg-[#E8B763]' : 'bg-white/20'}`} aria-label={`Reto ${i + 1} ${rec[k.kind]?.answered ? 'respondido' : i === idx ? 'actual' : 'pendiente'}`} />
         ))}
       </div>
       {t ? (
         <>
           <div>
-            <h3 className="text-lg font-bold">Reto {idx + 1} de 4 · {t.title}</h3>
+            <h3 className="text-lg font-bold">Reto {idx + 1} de {tasks.length} · {t.title}</h3>
             <p>{t.prompt}</p>
           </div>
-          {t.kind === 'compare' && <CompareTask key={idx} t={t} disabled={solved} onChange={setAns} />}
-          {t.kind === 'locate' && <LocateTask key={idx} t={t} disabled={solved} onChange={setAns} />}
-          {t.kind === 'interval' && <GraphSelect t={t} mode="interval" selInterval={itv} selDays={[]} onInterval={(i) => !solved && setItv(i)} onDay={() => undefined} disabled={solved} />}
+          {t.kind === 'compare' && <CompareTask key={`${phase}${idx}`} t={t} disabled={false} onChange={setAns} />}
+          {t.kind === 'locate' && <LocateTask key={`${phase}${idx}`} t={t} disabled={false} onChange={setAns} />}
+          {t.kind === 'rate' && <RateTask key={`${phase}${idx}`} t={t} disabled={false} onChange={setAns} />}
+          {t.kind === 'interval' && <GraphSelect t={t} mode="interval" selInterval={itv} selDays={[]} onInterval={setItv} onDay={() => undefined} disabled={false} />}
           {t.kind === 'conclusion' && (
             <>
-              <GraphSelect t={t} mode="days" selInterval={null} selDays={ev} onInterval={() => undefined} onDay={(i) => !solved && setEv((e) => (e.includes(i) ? e.filter((x) => x !== i) : [...e, i]))} disabled={solved} />
-              <fieldset className="space-y-2" disabled={solved}>
+              <GraphSelect t={t} mode="days" selInterval={null} selDays={ev} onInterval={() => undefined} onDay={(i) => setEv((e) => (e.includes(i) ? e.filter((x) => x !== i) : [...e, i]))} disabled={false} />
+              <fieldset className="space-y-2">
                 <legend className="font-semibold">¿Qué conclusión respaldan los datos?</legend>
                 {t.statements!.map((s, i) => (
                   <label key={i} className={`flex gap-3 items-start rounded-lg border-2 p-3 min-h-[48px] cursor-pointer ${stmt === i ? 'border-[#E8B763] bg-[#E8B763]/15' : 'border-white/25 bg-white/5'}`}>
@@ -289,12 +305,9 @@ export function DiagPanel({ phase }: { phase: Phase }) {
             </>
           )}
           <div className="flex gap-2 flex-wrap items-center">
-            {!solved && <Btn kind="primary" disabled={!ready} onClick={submit}>Registrar respuesta</Btn>}
-            {!solved && <Btn onClick={() => { setHints((h) => Math.min(1, h + 1)); setMsg({ ok: false, text: HINT[t.kind] }); say(HINT[t.kind], { topic: 'diag', priority: 1 }); }}><Icon name="bulb" /> Pista</Btn>}
-            {attempted && !solved && (r!.attempts >= 2) && <Btn onClick={() => { giveUp(phase, t); say('Está bien: la solución quedó explicada. Avancemos.', { topic: 'diag', priority: 1 }); }}>Ver la solución y continuar</Btn>}
-            {solved && <Btn kind="primary" onClick={goNext}>{idx === tasks.length - 1 ? 'Ver mi resumen' : 'Siguiente reto'} <Icon name="right" size={16} /></Btn>}
+            <Btn kind="primary" disabled={!ready} onClick={submit}>{idx === tasks.length - 1 ? 'Registrar y terminar' : 'Registrar y continuar'} <Icon name="right" size={16} /></Btn>
+            <span className="text-sm text-[#F3EEE0]/75">{answeredCount}/{tasks.length} respondidos · tu primera respuesta es la que cuenta; no hay pistas ni correcciones todavía.</span>
           </div>
-          {msg && <div role="status" className={`rounded-xl border-2 p-3 ${msg.ok ? 'border-[#7ee08a] bg-[#1d4a2a]/40' : 'border-[#E8B763]/60 bg-[#E8B763]/10'}`}>{msg.text}</div>}
         </>
       ) : (
         <Summary phase={phase} />
@@ -311,22 +324,29 @@ export function Summary({ phase }: { phase: Phase }) {
   const pre = p.diag.pre;
   return (
     <div className="space-y-3">
-      <h3 className="text-lg font-bold">{phase === 'pre' ? 'Tu punto de partida' : 'Verificación final y comparación con el inicio'}</h3>
+      <h3 className="text-lg font-bold">{phase === 'pre' ? 'Tu punto de partida · ahora sí, las soluciones' : 'Verificación final y comparación con el inicio'}</h3>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm border-collapse">
-          <thead><tr className="border-b border-white/30"><th className="py-1 pr-2">Reto</th><th>Primera respuesta</th><th>¿Primer intento?</th><th>Intentos</th><th>Pistas</th><th>Apoyo sugerido</th></tr></thead>
+          <thead><tr className="border-b border-white/30"><th className="py-1 pr-2">Reto</th><th>Primera respuesta</th><th>¿Acierto?</th><th>Intentos</th><th>Pistas</th><th>Apoyo sugerido</th></tr></thead>
           <tbody>
             {tasks.map((t, i) => {
               const r = rec[t.kind];
               const lv = levelOf(r);
               return (
-                <tr key={t.kind} className="border-b border-white/10 align-top">
+                <Fragment key={t.kind}>
+                <tr className="border-b border-white/10 align-top">
                   <td className="py-1 pr-2">{i + 1}. {t.title}</td>
                   <td className="pr-2">{r?.firstAnswer ?? '—'}</td>
-                  <td>{r ? (r.firstCorrect ? 'Sí' : 'Aún no') : '—'}</td>
+                  <td>{r ? (r.firstCorrect ? 'Sí' : 'No') : '—'}</td>
                   <td>{r?.attempts ?? 0}</td><td>{r?.hints ?? 0}</td>
                   <td>{lv ? <span className={`px-2 py-0.5 rounded text-xs font-bold ${lvlColor[lv]}`}>{LEVEL_LABEL[lv]}</span> : '—'}</td>
                 </tr>
+                {r?.answered && (
+                  <tr className="border-b border-white/10 bg-black/20"><td colSpan={6} className="py-1.5 px-2 text-xs">
+                    <strong>Respuesta esperada:</strong> {correctText(t)}. <strong>Por qué:</strong> {t.explain}
+                  </td></tr>
+                )}
+                </Fragment>
               );
             })}
           </tbody>
@@ -353,4 +373,4 @@ export function Summary({ phase }: { phase: Phase }) {
     </div>
   );
 }
-void TASK_KINDS; void intervalName;
+void TASK_KINDS;

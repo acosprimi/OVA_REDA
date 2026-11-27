@@ -38,6 +38,10 @@ export class StationBase {
   interactables: Interactable[] = [];
   bounds: AABB;
   updaters: ((dt: number, t: number) => void)[] = [];
+  /** V3 · encuadres de cámara [x, y, z] locales de la estación para los paneles acoplados (ver core/mech.ts) */
+  /** V3 · mallas que el jugador puede tocar/clicar en 3D con un panel acoplado abierto (userData.onPick) */
+  pickables: THREE.Object3D[] = [];
+  focusPts: Record<string, { cam: [number, number, number]; look: [number, number, number] }> = {};
   circuits: DataCircuit[] = [];
   private markers: { m: THREE.Mesh; item: string; base: number; done: boolean }[] = [];
   private gates: { pivot: THREE.Group; open: boolean; ang: number }[] = [];
@@ -54,6 +58,13 @@ export class StationBase {
     }
   }
 
+  /** Registra una malla como manipulable en 3D. */
+  pickable<T extends THREE.Object3D>(o: T, onPick: () => void, label = ''): T {
+    o.userData.onPick = onPick;
+    o.userData.pickLabel = label;
+    this.pickables.push(o);
+    return o;
+  }
   /** posición mundial desde coordenadas locales de estación */
   w(lx: number, lz: number, ly = 0) {
     return new THREE.Vector3(this.st.cx + lx, this.st.y + ly, this.st.cz + lz);

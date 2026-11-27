@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DAYS, DAYS_SHORT, OFFICIAL_CM, OFFICIAL_STATS, fmtM, intervalName } from '../../data/riverData';
 import { closePanel, markDone, recordCheck, say, useStore } from '../../core/state';
 import { audio } from '../../audio/audio';
+import { getMech, setMech, useFocus, useKeys, useMech } from '../../core/mech';
 import { Btn, Choice, DayPicker, Feedback, Hints, Icon, LineGraph, Shell, Stepper } from '../components';
 
 type Fb = { ok: boolean | null; text: string };
@@ -9,7 +10,7 @@ const finish = (id: string, msg: string) => {
   markDone(id);
   audio.sfx('medal');
   say(msg);
-  window.setTimeout(() => closePanel(), 2400);
+  window.setTimeout(() => closePanel(id), 2600);
 };
 const DataTable = () => (
   <details className="text-sm"><summary className="cursor-pointer text-[#50C8C3] min-h-[32px] flex items-center">Tabla de datos del circuito (simulados)</summary>
@@ -21,6 +22,16 @@ const Done = ({ id }: { id: string }) => {
   return d ? <p className="text-[#7ee08a] font-semibold">Desafío completado: el mecanismo ya actúa en el escenario.</p> : null;
 };
 
+
+/** V3 · Publica el estado del desafío para que el 3D lo lea en cada fotograma y encuadra la cámara en el mecanismo. */
+function useLive(key: string, focus: string, state: Record<string, unknown>) {
+  useFocus(4, focus);
+  useEffect(() => { setMech(key, { active: true }); return () => setMech(key, { active: false }); }, [key]);
+  const ser = JSON.stringify(state);
+  useEffect(() => { setMech(key, state); }, [ser]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+const evt = (key: string, name: string, data: Record<string, unknown>) => setMech(key, { [name]: { seq: (getMech(key)[name]?.seq ?? 0) + 1, ...data } });
+
 /* ---------- Desafío 1: dron de inspección y baliza ---------- */
 export function C1() {
   const [day, setDay] = useState(2);
@@ -29,13 +40,14 @@ export function C1() {
   const [rd, setRd] = useState(0);
   const [rv, setRv] = useState(300);
   const [fb, setFb] = useState<Fb>({ ok: null, text: 'Controla el dron (flechas del teclado, botones o arrastrando en la gráfica). Coloca la baliza sobre el punto MÁS ALTO y a su altura exacta.' });
+  useLive('s5c1', 'c1', { day, alt, placed });
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => ref.current?.focus(), []);
   const drop = () => {
     const mx = OFFICIAL_STATS.maxIdx[0];
     const okDay = day === mx;
     const okAlt = alt === OFFICIAL_STATS.max;
     const ok = okDay && okAlt;
+    evt('s5c1', 'drop', { day, alt, ok });
     recordCheck('s5_c1', ok);
     audio.sfx(ok ? 'ok' : 'err');
     if (ok) { setPlaced(true); setFb({ ok, text: 'Baliza colocada sobre el punto más alto del circuito. Ahora registra el día y el valor en la bitácora.' }); }
@@ -49,18 +61,10 @@ export function C1() {
     if (ok) { setFb({ ok, text: `Registro correcto: máximo en ${DAYS[rd].toLowerCase()} con ${fmtM(rv)}.` }); finish('s5_c1', 'Baliza de altura máxima activada. Mira el pico del circuito en la maqueta.'); }
     else setFb({ ok, text: 'Tu registro no coincide con el punto donde colocaste la baliza. Lee día y valor del punto marcado.' });
   };
-  const key = (e: React.KeyboardEvent) => {
-    if (placed) return;
-    if (e.key === 'ArrowLeft') setDay((d) => Math.max(0, d - 1));
-    else if (e.key === 'ArrowRight') setDay((d) => Math.min(6, d + 1));
-    else if (e.key === 'ArrowUp') setAlt((a) => Math.min(400, a + 10));
-    else if (e.key === 'ArrowDown') setAlt((a) => Math.max(200, a - 10));
-    else return;
-    e.preventDefault();
-  };
+  useKeys({ ArrowLeft: () => !placed && setDay((d) => Math.max(0, d - 1)), ArrowRight: () => !placed && setDay((d) => Math.min(6, d + 1)), ArrowUp: () => !placed && setAlt((a) => Math.min(400, a + 10)), ArrowDown: () => !placed && setAlt((a) => Math.max(200, a - 10)) });
   return (
-    <Shell title="Desafío 1 · Baliza de altura máxima" subtitle="Dron de inspección" wide>
-      <div ref={ref} tabIndex={0} onKeyDown={key} className="outline-none grid lg:grid-cols-[1fr_320px] gap-4">
+    <Shell title="Desafío 1 · Baliza de altura máxima" subtitle="Dron de inspección" dock>
+      <div ref={ref} className="outline-none grid gap-3">
         <LineGraph levels={[...OFFICIAL_CM]} showValues={false} compact onPick={placed ? undefined : (d, c) => { setDay(d); setAlt(Math.max(200, Math.min(400, c))); }} title="Perfil del circuito (vista lateral)">
           {({ sx, sy }) => (
             <g>
@@ -108,8 +112,11 @@ export function C2() {
   const [rd, setRd] = useState(3);
   const [rv, setRv] = useState(300);
   const [fb, setFb] = useState<Fb>({ ok: null, text: 'Mueve el carro de la grúa sobre un día, baja el gancho y suelta el sensor en el punto de MENOR altura del circuito.' });
+  useLive('s5c2', 'c2', { day, down, placed });
+  useKeys({ ArrowLeft: () => { if (!placed) { setDay((d) => Math.max(0, d - 1)); setDown(false); } }, ArrowRight: () => { if (!placed) { setDay((d) => Math.min(6, d + 1)); setDown(false); } }, ArrowDown: () => { if (!placed) setDown(true); }, ArrowUp: () => { if (!placed) setDown(false); } });
   const drop = () => {
     const ok = day === OFFICIAL_STATS.minIdx[0];
+    evt('s5c2', 'drop', { day, ok });
     recordCheck('s5_c2', ok);
     audio.sfx(ok ? 'ok' : 'err');
     if (ok) { setPlaced(true); setFb({ ok, text: 'Sensor colocado en el punto de menor nivel. Registra el día y el valor.' }); }
@@ -123,8 +130,8 @@ export function C2() {
     else setFb({ ok, text: 'Lee de nuevo el día y el valor del punto donde está el sensor.' });
   };
   return (
-    <Shell title="Desafío 2 · Sensor de nivel mínimo" subtitle="Grúa pórtico" wide>
-      <div className="grid lg:grid-cols-[1fr_320px] gap-4">
+    <Shell title="Desafío 2 · Sensor de nivel mínimo" subtitle="Grúa pórtico" dock>
+      <div className="grid gap-3">
         <LineGraph levels={[...OFFICIAL_CM]} showValues={false} compact title="Perfil del circuito (vista lateral)" onPick={placed ? undefined : (d) => { setDay(d); setDown(false); }}>
           {({ sx, sy }) => (
             <g>
@@ -137,7 +144,8 @@ export function C2() {
           )}
         </LineGraph>
         <div className="space-y-3">
-          <p className="text-sm">Carro sobre <strong>{DAYS[day]}</strong>. Gancho: <strong>{down ? 'abajo' : 'arriba'}</strong>.</p>
+          <p className="text-sm">Carro sobre <strong>{DAYS[day]}</strong>. Gancho: <strong>{down ? 'abajo' : 'arriba'}</strong>. <span className="text-[#F3EEE0]/70">(← → mueven el carro, ↓ baja y ↑ sube el gancho)</span></p>
+          {down && <p className="rounded-lg bg-black/30 border border-[#E8B763]/40 p-2 text-sm">Contacto del gancho con el riel: <strong>{DAYS[day]} · {fmtM(OFFICIAL_CM[day])}</strong>. Baja el gancho en otros días y compara antes de soltar el sensor.</p>}
           <div className="grid grid-cols-2 gap-2">
             <Btn disabled={placed} onClick={() => { setDay(Math.max(0, day - 1)); setDown(false); }}><Icon name="left" /> Mover</Btn>
             <Btn disabled={placed} onClick={() => { setDay(Math.min(6, day + 1)); setDown(false); }}>Mover <Icon name="right" /></Btn>
@@ -166,12 +174,17 @@ export function C2() {
 
 /* ---------- Desafío 3: cambio de vía ---------- */
 export function C3() {
-  const [seg, setSeg] = useState(0);
+  const m3 = useMech('s5c3', { seg: 0 });
+  const seg: number = m3.seg ?? 0;
+  const setSeg = (i: number) => setMech('s5c3', { seg: i });
   const [switched, setSwitched] = useState(false);
   const [val, setVal] = useState(0);
   const [fb, setFb] = useState<Fb>({ ok: null, text: 'Selecciona con la palanca el intervalo de MAYOR INCREMENTO y luego calcula su variación.' });
+  useLive('s5c3', 'c3', { switched });
+  useKeys({ ArrowLeft: () => !switched && setSeg(Math.max(0, seg - 1)), ArrowRight: () => !switched && setSeg(Math.min(5, seg + 1)) });
   const pull = () => {
     const ok = seg === OFFICIAL_STATS.maxIncIdx;
+    evt('s5c3', 'pull', { seg, ok });
     recordCheck('s5_c3', ok);
     audio.sfx(ok ? 'ok' : 'err');
     if (ok) { setSwitched(true); setFb({ ok, text: `Vía cambiada al intervalo ${intervalName(seg)}. Calcula su variación (final − inicial).` }); }
@@ -188,8 +201,8 @@ export function C3() {
     else setFb({ ok, text: 'Recuerda: variación = valor final − valor inicial, con su signo.' });
   };
   return (
-    <Shell title="Desafío 3 · Cambio de vía" subtitle="Palanca ferroviaria" wide>
-      <div className="grid lg:grid-cols-[1fr_320px] gap-4">
+    <Shell title="Desafío 3 · Cambio de vía" subtitle="Palanca ferroviaria" dock>
+      <div className="grid gap-3">
         <LineGraph levels={[...OFFICIAL_CM]} showValues compact highlight={seg} title="Seis vías posibles (tramos del circuito)" />
         <div className="space-y-3">
           <p className="font-semibold">Vía seleccionada: {intervalName(seg)}</p>
@@ -221,8 +234,11 @@ export function C4() {
   const [kind, setKind] = useState<string | null>(null);
   const [val, setVal] = useState(0);
   const [fb, setFb] = useState<Fb>({ ok: null, text: 'El tramo entre sábado y domingo está roto. Ajusta el pistón hasta que el extremo del puente quede en el nivel del domingo (consulta los datos).' });
+  useLive('s5c4', 'c4', { ext, fixed });
+  useKeys({ ArrowUp: () => !fixed && setExt((e) => Math.min(400, e + 10)), ArrowDown: () => !fixed && setExt((e) => Math.max(200, e - 10)) });
   const apply = () => {
     const ok = ext === OFFICIAL_CM[6];
+    evt('s5c4', 'roll', { ok, ext });
     recordCheck('s5_c4', ok);
     audio.sfx(ok ? 'ok' : 'err');
     if (ok) { setFixed(true); setFb({ ok, text: 'Pistón calibrado: el puente conecta con el nivel del domingo. Ahora interpreta el tramo reparado.' }); }
@@ -237,8 +253,8 @@ export function C4() {
   };
   const lv: (number | null)[] = [...OFFICIAL_CM.slice(0, 6), null];
   return (
-    <Shell title="Desafío 4 · Puente hidráulico" subtitle="Pistón del segmento sábado–domingo" wide>
-      <div className="grid lg:grid-cols-[1fr_320px] gap-4">
+    <Shell title="Desafío 4 · Puente hidráulico" subtitle="Pistón del segmento sábado–domingo" dock>
+      <div className="grid gap-3">
         <LineGraph levels={lv} showValues compact title="Perfil con el puente roto" yMin={200} yMax={400}>
           {({ sx, sy }) => (
             <g>
@@ -276,6 +292,7 @@ export function C5() {
   const [diff, setDiff] = useState(0);
   const [interp, setInterp] = useState<string | null>(null);
   const [fb, setFb] = useState<Fb>({ ok: null, text: 'Lleva el regulador A al nivel MÁXIMO y el regulador B al nivel MÍNIMO de la semana. Después calcula su diferencia.' });
+  useLive('s5c5', 'c5', { a, b, set });
   const cal = () => {
     const okA = a === OFFICIAL_STATS.max;
     const okB = b === OFFICIAL_STATS.min;
@@ -293,8 +310,8 @@ export function C5() {
     else setFb({ ok, text: diff !== OFFICIAL_STATS.range ? 'La diferencia es máximo − mínimo.' : 'Piensa qué compara la diferencia entre máximo y mínimo: no es un cambio día a día ni un promedio.' });
   };
   return (
-    <Shell title="Desafío 5 · Calibración del núcleo" subtitle="Dos reguladores: máximo y mínimo" wide>
-      <div className="grid lg:grid-cols-[1fr_320px] gap-4">
+    <Shell title="Desafío 5 · Calibración del núcleo" subtitle="Dos reguladores: máximo y mínimo" dock>
+      <div className="grid gap-3">
         <LineGraph levels={[...OFFICIAL_CM]} showValues compact title="Perfil del circuito">
           {({ sx, sy, W }) => (
             <g>

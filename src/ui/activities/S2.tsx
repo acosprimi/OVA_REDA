@@ -1,15 +1,16 @@
-import { useState } from 'react';
-import { DAYS, OFFICIAL_CM, fmtM } from '../../data/riverData';
+import { useEffect, useState } from 'react';
+import { DAYS, DAYS_SHORT, OFFICIAL_CM, fmtM } from '../../data/riverData';
+import { getMech, setMech, useFocus, useKeys } from '../../core/mech';
 import { markDone, patchProgress, recordCheck, useStore, say, isDone, closePanel } from '../../core/state';
 import { audio } from '../../audio/audio';
-import { Btn, Choice, DayPicker, Feedback, Hints, LineGraph, Shell, Stepper, useDone } from '../components';
+import { Btn, Choice, DayPicker, Feedback, Hints, Icon, LineGraph, Shell, Stepper, useDone } from '../components';
 
 export function S2Panel() {
   const axesDone = useDone('s2_axes');
   const pointsDone = useDone('s2_points');
   const [tab, setTab] = useState<'axes' | 'points'>(axesDone ? 'points' : 'axes');
   return (
-    <Shell title="Consola de coordenadas" subtitle="Ejes, unidades y construcción de la gráfica de línea" wide>
+    <Shell title="Taller de coordenadas" subtitle={tab === 'points' ? 'Ubica cada pieza del riel: los brazos ejecutan tu decisión' : 'Ejes, unidades y construcción de la gráfica de línea'} wide={tab !== 'points'} dock={tab === 'points'}>
       <div role="tablist" className="flex gap-2">
         <Btn kind={tab === 'axes' ? 'primary' : 'ghost'} onClick={() => setTab('axes')}>1 · Ejes y unidades {axesDone ? '(listo)' : ''}</Btn>
         <Btn kind={tab === 'points' ? 'primary' : 'ghost'} disabled={!axesDone} onClick={() => setTab('points')}>2 · Ubicar los 7 puntos {pointsDone ? '(listo)' : ''}</Btn>
@@ -80,57 +81,73 @@ function Points() {
   const [target, setTarget] = useState<number | null>(null);
   const tgt = target ?? (next === -1 ? 0 : next);
   const [prev, setPrev] = useState<{ day: number; cm: number }>({ day: 0, cm: 300 });
-  const [fb, setFb] = useState<{ ok: boolean | null; text: string }>({ ok: null, text: 'Elige un registro, toca la gráfica en el día y nivel correctos y presiona «Colocar punto».' });
+  const [fb, setFb] = useState<{ ok: boolean | null; text: string }>({ ok: null, text: 'Lee el registro del sensor, mueve el cursor ámbar a su día y a su nivel y pulsa «Colocar pieza». Mira el taller: los brazos actuarán según tu decisión.' });
+  useFocus(1, 'coords');
+  // el escenario 3D lee el cursor en cada fotograma
+  useEffect(() => { setMech('s2', { active: true }); return () => setMech('s2', { active: false }); }, []);
+  useEffect(() => { setMech('s2', { day: prev.day, cm: prev.cm }); }, [prev]);
+  const mv = (dd: number, dc: number) => setPrev((c) => ({ day: Math.max(0, Math.min(6, c.day + dd)), cm: Math.max(200, Math.min(400, c.cm + dc)) }));
+  const nPlaced = placed.filter((v) => v !== null).length;
+  const blocked = (nPlaced === 7 && !practice) || placed[tgt] !== null;
   const place = () => {
+    if (blocked) return;
     const ok = prev.day === tgt && prev.cm === OFFICIAL_CM[tgt];
     if (!practice) recordCheck('s2_points', ok);
     audio.sfx(ok ? 'place' : 'err');
+    setMech('s2', { attempt: { seq: (getMech('s2').attempt?.seq ?? 0) + 1, day: prev.day, cm: prev.cm, ok, target: tgt } });
     if (!ok) {
-      if (prev.day !== tgt) setFb({ ok, text: `Punto en el día incorrecto: lo ubicaste sobre ${DAYS[prev.day]}, pero este registro es de ${DAYS[tgt]}.` });
-      else setFb({ ok, text: prev.cm > OFFICIAL_CM[tgt] ? `Demasiado alto: ${fmtM(prev.cm)} supera el registro de ${fmtM(OFFICIAL_CM[tgt])}.` : `Demasiado bajo: ${fmtM(prev.cm)} es menor que el registro de ${fmtM(OFFICIAL_CM[tgt])}.` });
+      const what = `Pusiste la pieza en (${DAYS_SHORT[prev.day]}; ${fmtM(prev.cm, { unit: false })} m)`;
+      if (prev.day !== tgt) setFb({ ok, text: `${what}: la columna es la del ${DAYS[prev.day].toLowerCase()}, pero este registro es del ${DAYS[tgt].toLowerCase()}. El brazo la llevó al sitio equivocado y la retiró; el eje horizontal es el que identifica el día.` });
+      else setFb({ ok, text: `${what}: el día es correcto, pero ${prev.cm > OFFICIAL_CM[tgt] ? 'quedó demasiado alta' : 'quedó demasiado baja'} (el registro es ${fmtM(OFFICIAL_CM[tgt])}). El brazo la dejó desalineada en el riel y tuvo que retirarla; mira cuántas líneas de la escala (cada 0,2 m) te separan del valor.` });
       return;
     }
-    setFb({ ok, text: practice ? `Punto de ${DAYS[tgt]} bien ubicado.` : `Punto de ${DAYS[tgt]} correcto. Los brazos robóticos están ensamblando esa parte del circuito.` });
+    setFb({ ok, text: practice ? `Punto de ${DAYS[tgt]} bien ubicado.` : `(${DAYS_SHORT[tgt]}; ${fmtM(OFFICIAL_CM[tgt], { unit: false })} m) correcto. Un brazo robótico toma la pieza del depósito, la transporta y la ensambla en esa posición del riel.` });
     setTarget(null);
     if (practice) setLocal(local.map((v, i) => (i === tgt ? OFFICIAL_CM[tgt] : v)));
     else {
       patchProgress((pr) => ({ s2Points: pr.s2Points.map((b, i) => (i === tgt ? true : b)), s2Values: pr.s2Values.map((v, i) => (i === tgt ? OFFICIAL_CM[tgt] : v)) }));
-      const count = placed.filter((v) => v !== null).length + 1;
-      if (count === 7) {
+      if (nPlaced + 1 === 7) {
         markDone('s2_points');
         say('Gráfica completa. El circuito se ensambla: la compuerta se abrirá cuando terminen los brazos.');
-        window.setTimeout(() => closePanel(), 1600);
+        window.setTimeout(() => closePanel('s2_console'), 2600);
       }
     }
   };
-  const nPlaced = placed.filter((v) => v !== null).length;
+  useKeys({ ArrowLeft: () => mv(-1, 0), ArrowRight: () => mv(1, 0), ArrowUp: () => mv(0, 10), ArrowDown: () => mv(0, -10) });
   return (
-    <div className="grid lg:grid-cols-[1fr_320px] gap-4">
-      <div className="space-y-2">
-        <LineGraph levels={placed} yMin={200} yMax={400} yStep={20} showValues showVars={nPlaced > 1} preview={nPlaced < 7 || practice ? prev : null} onPick={(d, c) => setPrev({ day: d, cm: c })} title="Gráfica en construcción" />
-        <Feedback ok={fb.ok} text={fb.text} />
+    <div className="space-y-3">
+      <div className="rounded-xl bg-black/30 border border-[#E8B763]/40 p-3 text-sm space-y-1">
+        <p className="font-bold text-[#E8B763]">Registro del sensor n.º {tgt + 1}</p>
+        <p>{DAYS[tgt]} · nivel <strong>{fmtM(OFFICIAL_CM[tgt])}</strong> → se escribe como la pareja <strong>({DAYS_SHORT[tgt]}; {fmtM(OFFICIAL_CM[tgt], { unit: false })} m)</strong>.</p>
+        <p className="text-[#F3EEE0]/80">Eje horizontal = día (1 división = 1 día). Eje vertical = nivel del agua en metros (m). El primer valor de la pareja se lee en el horizontal; el segundo, en el vertical. Cada pieza de riel ensambla una de estas parejas.</p>
       </div>
-      <div className="space-y-3">
-        <h3 className="font-bold text-[#E8B763]">Registros ({nPlaced}/7 ubicados)</h3>
-        <ul className="grid grid-cols-1 gap-1.5">
-          {DAYS.map((d, i) => (
-            <li key={d}>
-              <button type="button" disabled={placed[i] !== null} onClick={() => setTarget(i)} className={`w-full min-h-[40px] flex justify-between px-3 rounded-lg border-2 text-left ${placed[i] !== null ? 'border-[#7ee08a]/60 bg-[#1d4a2a]/40' : tgt === i ? 'border-[#E8B763] bg-[#E8B763]/20' : 'border-white/25 bg-white/5'}`}>
-                <span>{d}</span><strong className="tabular-nums">{fmtM(OFFICIAL_CM[i])} {placed[i] !== null ? '· ubicado' : ''}</strong>
-              </button>
-            </li>
-          ))}
-        </ul>
-        <div className="rounded-xl bg-black/25 p-3 space-y-2">
-          <p className="text-sm font-semibold">Controles alternativos (sin precisión de puntero)</p>
-          <DayPicker value={prev.day} onChange={(d) => setPrev({ ...prev, day: d })} />
-          <Stepper label="Nivel del punto" value={prev.cm} min={200} max={400} step={10} onChange={(c) => setPrev({ ...prev, cm: c })} />
+      <div className="rounded-xl bg-black/25 p-3 space-y-2">
+        <p className="text-sm font-semibold">Cursor: ({DAYS_SHORT[prev.day]}; {fmtM(prev.cm, { unit: false })} m) <span className="font-normal text-[#F3EEE0]/70">· flechas ← → cambian el día, ↑ ↓ el nivel (±0,1 m)</span></p>
+        <div className="grid grid-cols-4 gap-2" role="group" aria-label="Mover el cursor de coordenadas">
+          <Btn onClick={() => mv(-1, 0)} title="Día anterior"><Icon name="left" /></Btn>
+          <Btn onClick={() => mv(1, 0)} title="Día siguiente"><Icon name="right" /></Btn>
+          <Btn onClick={() => mv(0, 10)} title="Subir 0,1 m"><Icon name="up" /></Btn>
+          <Btn onClick={() => mv(0, -10)} title="Bajar 0,1 m"><Icon name="down" /></Btn>
         </div>
-        <Btn kind="primary" className="w-full" disabled={(nPlaced === 7 && !practice) || placed[tgt] !== null} onClick={place}>Colocar punto de {DAYS[tgt]}</Btn>
-        {done && !practice && <Btn className="w-full" onClick={() => { setPractice(true); setLocal(Array(7).fill(null)); setFb({ ok: null, text: 'Modo práctica: no modifica tu progreso.' }); }}>Practicar de nuevo</Btn>}
-        {practice && <Btn className="w-full" onClick={() => setPractice(false)}>Volver a la gráfica guardada</Btn>}
-        <Hints id="s2_points" hints={['Cada registro es una pareja: el día va en el eje horizontal y el nivel en el vertical.', 'Elige un registro de la lista y ubica su nivel en las líneas horizontales (cada 0,2 m; el control ajusta 0,1 m).', `Para ${DAYS[tgt]} busca la columna "${DAYS[tgt].slice(0, 3)}" y sube hasta ${fmtM(OFFICIAL_CM[tgt])}.`]} />
+        <DayPicker value={prev.day} onChange={(d) => setPrev({ ...prev, day: d })} />
+        <Stepper label="Nivel del punto" value={prev.cm} min={200} max={400} step={10} onChange={(c) => setPrev({ ...prev, cm: c })} />
       </div>
+      <Btn kind="primary" className="w-full" disabled={blocked} onClick={place}>Colocar pieza de {DAYS[tgt]}</Btn>
+      <Feedback ok={fb.ok} text={fb.text} />
+      <LineGraph levels={placed} yMin={200} yMax={400} yStep={20} showValues showVars={nPlaced > 1} compact preview={nPlaced < 7 || practice ? prev : null} onPick={(d, c) => setPrev({ day: d, cm: Math.max(200, Math.min(400, c)) })} title="Gráfica en construcción (toca para mover el cursor)" />
+      <h3 className="font-bold text-[#E8B763]">Registros ({nPlaced}/7 ubicados)</h3>
+      <ul className="grid grid-cols-2 gap-1.5">
+        {DAYS.map((d, i) => (
+          <li key={d}>
+            <button type="button" disabled={placed[i] !== null} onClick={() => setTarget(i)} className={`w-full min-h-[40px] flex justify-between px-2 rounded-lg border-2 text-left text-sm ${placed[i] !== null ? 'border-[#7ee08a]/60 bg-[#1d4a2a]/40' : tgt === i ? 'border-[#E8B763] bg-[#E8B763]/20' : 'border-white/25 bg-white/5'}`}>
+              <span>{d.slice(0, 3)}</span><strong className="tabular-nums">{fmtM(OFFICIAL_CM[i], { unit: false })}{placed[i] !== null ? ' ✓' : ''}</strong>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {done && !practice && <Btn className="w-full" onClick={() => { setPractice(true); setLocal(Array(7).fill(null)); setFb({ ok: null, text: 'Modo práctica: no modifica tu progreso.' }); }}>Practicar de nuevo</Btn>}
+      {practice && <Btn className="w-full" onClick={() => setPractice(false)}>Volver a la gráfica guardada</Btn>}
+      <Hints id="s2_points" hints={['Cada registro es una pareja: el día va en el eje horizontal y el nivel en el vertical.', 'Elige un registro de la lista y ubica su nivel en las líneas horizontales (cada 0,2 m; el cursor avanza de 0,1 m en 0,1 m).', `Para ${DAYS[tgt]} busca la columna "${DAYS[tgt].slice(0, 3)}" y sube hasta ${fmtM(OFFICIAL_CM[tgt])}.`]} />
     </div>
   );
 }

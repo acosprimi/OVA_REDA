@@ -85,11 +85,13 @@ export function runMathSelfCheck(railPts: { x: number; y: number }[] = []): Chec
   // coherencia preguntas/respuestas (diagnóstico y verificación final)
   for (const ph of ['pre', 'post'] as Phase[]) {
     const tasks = TASK_KINDS.map((k) => buildTask(k, ph));
-    const [cmp, loc, itv, con] = tasks;
+    const [cmp, loc, itv, rat, con] = tasks;
     const s = computeStats(tasks[0].levels);
     add(`tareas ${ph}: comparación derivada de los datos`, cmp.answerCm === s.max - s.min && cmp.answerCm > 0);
     add(`tareas ${ph}: ubicación coherente con el registro`, loc.answerCm === loc.levels[loc.day!] && checkAnswer(loc, { value: loc.answerCm }) && !checkAnswer(loc, { value: loc.answerCm + 10 }));
     add(`tareas ${ph}: la mayor disminución es única`, itv.answerCm === s.maxDecIdx && variations(itv.levels).filter((x) => x === s.maxDecVal).length === 1);
+    add(`tareas ${ph}: tasa media derivada (variación ÷ días)`, rat.answerCm === (rat.levels[rat.b!] - rat.levels[rat.a!]) / (rat.b! - rat.a!) && checkAnswer(rat, { value: rat.answerCm }) && !checkAnswer(rat, { value: rat.answerCm + 5 }) && !checkAnswer(rat, { value: rat.levels[rat.b!] - rat.levels[rat.a!] }));
+    add(`tareas ${ph}: la evidencia exige el día pertinente (no vale marcar todos)`, !checkAnswer(con, { statement: con.answerCm, evidence: [0, 1, 2, 3, 4, 5, 6] }) && !checkAnswer(con, { statement: con.answerCm, evidence: [] }) && !checkAnswer(con, { statement: con.answerCm, evidence: [(s.maxIdx[0] + 1) % 7] }) && !checkAnswer(con, { statement: con.answerCm, evidence: [s.maxIdx[0], (s.maxIdx[0] + 1) % 7] }));
     const trues = con.statements!.filter((x) => x.true).length;
     add(`tareas ${ph}: exactamente una conclusión verdadera`, trues === 1 && con.statements![con.answerCm].true);
     add(`tareas ${ph}: respuestas correctas aceptadas e incorrectas rechazadas`,

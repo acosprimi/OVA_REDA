@@ -1,29 +1,98 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DAYS, DAYS_SHORT, OFFICIAL_CM, OFFICIAL_STATS, fmtM, intervalName, parseMetersToCm, trendLabel, trendOf, variations, meanRate } from '../../data/riverData';
-import { markDone, patchProgress, recordCheck, setState, useStore, say } from '../../core/state';
+import { getState, markDone, patchProgress, recordCheck, setState, useStore, say } from '../../core/state';
 import { audio } from '../../audio/audio';
-import { Btn, Choice, Feedback, Hints, LineGraph, NumInput, Shell, Stepper, useDone } from '../components';
+import { getMech, setMech, useFocus, useKeys, useMech } from '../../core/mech';
+import { ScanReadout, heightAt } from '../Scanner';
+import { Btn, Choice, Feedback, Hints, Icon, LineGraph, NumInput, Shell, Stepper, useDone } from '../components';
 
 const VARS = variations(OFFICIAL_CM);
 
+/* ------------------------------------------------------------------------------------------------
+ * V3 · Escáner de la vagoneta. La vagoneta de la maqueta holográfica recorre el circuito (con flechas, botones,
+ * deslizador o un recorrido automático): su posición se sincroniza con la gráfica y con el 3D, los segmentos
+ * recorridos se iluminan y las marcas A/B permiten comparar alturas, calcular diferencias y tasas medias.
+ * ---------------------------------------------------------------------------------------------- */
+const S3_INIT = { active: false, pos: 0, queue: [] as number[], lo: Array(6).fill(9) as number[], hi: Array(6).fill(-9) as number[], a: null as number | null, b: null as number | null };
+const covered = (lo: number[], hi: number[], i: number) => lo[i] <= i + 0.06 && hi[i] >= i + 0.94;
+function moveScan(pos: number, queue?: number[]) {
+  const m = getMech('s3', S3_INIT);
+  const p = Math.max(0, Math.min(6, pos));
+  const lo = [...m.lo];
+  const hi = [...m.hi];
+  for (let i = 0; i < 6; i++) if (p >= i - 1e-9 && p <= i + 1 + 1e-9) { lo[i] = Math.min(lo[i], p); hi[i] = Math.max(hi[i], p); }
+  setMech('s3', { pos: p, lo, hi, ...(queue ? { queue } : {}) });
+}
+
+function ScanKit() {
+  const m = useMech('s3', S3_INIT);
+  useFocus(2, 'holo');
+  useEffect(() => {
+    const seen = getState().progress.s3Seen;
+    setMech('s3', { active: true, queue: [], lo: seen.map((v, i) => (v ? i : 9)), hi: seen.map((v, i) => (v ? i + 1 : -9)) });
+    const id = window.setInterval(() => {
+      const q = getMech('s3', S3_INIT).queue;
+      if (!q.length) return;
+      const st = getMech('s3', S3_INIT);
+      const step = 1.4 * 0.04;
+      const next = Math.abs(q[0] - st.pos) <= step ? q[0] : st.pos + Math.sign(q[0] - st.pos) * step;
+      moveScan(next, next === q[0] ? q.slice(1) : q);
+    }, 40);
+    return () => { window.clearInterval(id); setMech('s3', { active: false, queue: [] }); };
+  }, []);
+  const go = (d: number) => { moveScan(m.pos + d, []); audio.sfx('scan'); };
+  useKeys({ ArrowLeft: () => go(-0.25), ArrowRight: () => go(0.25) });
+  const L = [...OFFICIAL_CM];
+  const seg = Math.min(5, Math.floor(m.pos));
+  return (
+    <div className="space-y-2">
+      <LineGraph levels={L} compact showValues={false} marker={m.pos} highlight={seg} title="Gráfica sincronizada con la vagoneta del escáner">
+        {({ sx, sy }) => (
+          <g>
+            {Array.from({ length: 6 }, (_, i) => {
+              const f0 = Math.max(i, m.lo[i]);
+              const f1 = Math.min(i + 1, m.hi[i]);
+              if (f1 <= f0) return null;
+              return <line key={i} x1={sx(f0)} y1={sy(heightAt(L, f0))} x2={sx(f1)} y2={sy(heightAt(L, f1))} stroke="#E8B763" strokeWidth={covered(m.lo, m.hi, i) ? 7 : 4} strokeLinecap="round" opacity={0.9} />;
+            })}
+            {m.a !== null && <g><line x1={sx(m.a)} x2={sx(m.a)} y1={sy(200)} y2={sy(L[m.a])} stroke="#E8B763" strokeDasharray="4 4" /><text x={sx(m.a)} y={sy(L[m.a]) - 12} textAnchor="middle" fill="#E8B763" fontWeight={800} fontSize={16}>A</text></g>}
+            {m.b !== null && <g><line x1={sx(m.b)} x2={sx(m.b)} y1={sy(200)} y2={sy(L[m.b])} stroke="#9fe8e4" strokeDasharray="4 4" /><text x={sx(m.b)} y={sy(L[m.b]) - 12} textAnchor="middle" fill="#9fe8e4" fontWeight={800} fontSize={16}>B</text></g>}
+          </g>
+        )}
+      </LineGraph>
+      <p className="text-xs text-[#F3EEE0]/75">Tramos recorridos por la vagoneta (en ámbar): {Array.from({ length: 6 }, (_, i) => covered(m.lo, m.hi, i)).filter(Boolean).length}/6.</p>
+      <div className="flex items-center gap-2">
+        <Btn onClick={() => go(-0.25)} title="Retroceder (←)"><Icon name="left" /></Btn>
+        <input type="range" min={0} max={6} step={0.05} value={m.pos} onChange={(e) => moveScan(Number(e.target.value), [])} aria-label="Posición de la vagoneta del escáner" aria-valuetext={`${DAYS[Math.round(m.pos)]}`} className="flex-1 h-9 accent-[#E8B763]" />
+        <Btn onClick={() => go(0.25)} title="Avanzar (→)"><Icon name="right" /></Btn>
+      </div>
+      <ScanReadout levels={L} pos={m.pos} a={m.a} b={m.b} onMarkA={() => setMech('s3', { a: Math.round(m.pos) })} onMarkB={() => setMech('s3', { b: Math.round(m.pos) })} onClear={() => setMech('s3', { a: null, b: null })} />
+    </div>
+  );
+}
+
 export function ScannerPanel() {
   const seen = useStore((s) => s.progress.s3Seen);
+  const m = useMech('s3', S3_INIT);
   const scanDone = useDone('s3_scan');
   const extDone = useDone('s3_extremes');
   const [tab, setTab] = useState<'scan' | 'ext'>(scanDone ? 'ext' : 'scan');
   const [seg, setSeg] = useState(0);
   const [cls, setCls] = useState<string | null>(null);
   const [val, setVal] = useState(0);
-  const [fb, setFb] = useState<{ ok: boolean | null; text: string }>({ ok: null, text: 'Elige un tramo: se resaltará en el circuito 3D. Clasifícalo y calcula su variación.' });
+  const [fb, setFb] = useState<{ ok: boolean | null; text: string }>({ ok: null, text: 'Haz recorrer un tramo a la vagoneta (botón del tramo o flechas ← →). Observa cómo cambia la altura y luego clasifica el tramo y calcula su variación.' });
+  const traveled = covered(m.lo, m.hi, seg);
   const select = (i: number) => {
     setSeg(i);
     setCls(null);
     setVal(0);
     setState({ highlightSeg: i });
     audio.sfx('scan');
-    setFb({ ok: null, text: `Tramo ${intervalName(i)}: valor inicial ${fmtM(OFFICIAL_CM[i])}, valor final ${fmtM(OFFICIAL_CM[i + 1])}.` });
+    moveScan(getMech('s3', S3_INIT).pos, [i, i + 1]); // la vagoneta va al inicio del tramo y lo recorre
+    setFb({ ok: null, text: `La vagoneta recorre el tramo ${intervalName(i)}: parte de ${fmtM(OFFICIAL_CM[i])} y llega a ${fmtM(OFFICIAL_CM[i + 1])}. Mira la gráfica y el 3D mientras avanza.` });
   };
   const check = () => {
+    if (!traveled) { setFb({ ok: false, text: 'Primero recorre este tramo con la vagoneta: el escáner necesita medir el inicio y el final.' }); return; }
     const ok = cls === trendOf(VARS[seg]) && val === VARS[seg];
     recordCheck('s3_scan', ok);
     audio.sfx(ok ? 'ok' : 'err');
@@ -38,39 +107,35 @@ export function ScannerPanel() {
       }
     } else {
       const parts: string[] = [];
-      if (cls !== trendOf(VARS[seg])) parts.push('La clasificación no coincide: compara el valor final con el inicial.');
+      if (cls !== trendOf(VARS[seg])) parts.push(`La clasificación no coincide: la vagoneta ${VARS[seg] > 0 ? 'subió' : VARS[seg] < 0 ? 'bajó' : 'no cambió de altura'} en este tramo.`);
       if (val !== VARS[seg]) parts.push(Math.sign(val) !== Math.sign(VARS[seg]) ? 'Revisa el signo de la variación (final − inicial).' : 'Revisa el cálculo: resta el valor inicial al final.');
       setFb({ ok, text: parts.join(' ') });
     }
   };
   return (
-    <Shell title="Escáner de variaciones" subtitle="Analiza los seis tramos del circuito (datos simulados)" wide>
-      <div className="rounded-xl bg-black/25 p-3 text-center text-lg"><strong className="text-[#E8B763]">Variación = valor final − valor inicial</strong></div>
+    <Shell title="Escáner de la vagoneta" subtitle="Explora el circuito (datos simulados)" dock>
+      <div className="rounded-xl bg-black/25 p-2 text-center"><strong className="text-[#E8B763]">Variación = valor final − valor inicial</strong></div>
+      <ScanKit />
       <div role="tablist" className="flex gap-2 flex-wrap">
-        <Btn kind={tab === 'scan' ? 'primary' : 'ghost'} onClick={() => setTab('scan')}>1 · Analizar tramos ({seen.filter(Boolean).length}/6)</Btn>
+        <Btn kind={tab === 'scan' ? 'primary' : 'ghost'} onClick={() => setTab('scan')}>1 · Tramos ({seen.filter(Boolean).length}/6)</Btn>
         <Btn kind={tab === 'ext' ? 'primary' : 'ghost'} disabled={!scanDone} onClick={() => setTab('ext')}>2 · Extremos {extDone ? '(listo)' : ''}</Btn>
       </div>
       {tab === 'scan' ? (
-        <div className="grid lg:grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <LineGraph levels={[...OFFICIAL_CM]} highlight={seg} showVars={scanDone} compact />
-            <div className="grid grid-cols-3 gap-2">
-              {VARS.map((_, i) => (
-                <button key={i} type="button" onClick={() => select(i)} aria-pressed={seg === i} className={`min-h-[44px] rounded-lg border-2 font-semibold ${seg === i ? 'border-[#E8B763] bg-[#E8B763]/25' : 'border-white/25 bg-white/5'} ${seen[i] ? 'ring-2 ring-[#7ee08a]/70' : ''}`}>
-                  {DAYS_SHORT[i]}→{DAYS_SHORT[i + 1]} {seen[i] ? '✓' : ''}
-                </button>
-              ))}
-            </div>
+        <div className="space-y-3">
+          <div className="grid grid-cols-3 gap-2">
+            {VARS.map((_, i) => (
+              <button key={i} type="button" onClick={() => select(i)} aria-pressed={seg === i} className={`min-h-[44px] rounded-lg border-2 font-semibold text-sm ${seg === i ? 'border-[#E8B763] bg-[#E8B763]/25' : 'border-white/25 bg-white/5'}`}>
+                {DAYS_SHORT[i]}→{DAYS_SHORT[i + 1]} {seen[i] ? '✓' : covered(m.lo, m.hi, i) ? '◔' : ''}
+              </button>
+            ))}
           </div>
-          <div className="space-y-3">
-            <h3 className="font-bold text-lg">Tramo {intervalName(seg)}</h3>
-            <p>Inicial: <strong>{fmtM(OFFICIAL_CM[seg])}</strong> · Final: <strong>{fmtM(OFFICIAL_CM[seg + 1])}</strong></p>
-            <Choice value={cls} onChange={setCls} label="El nivel en este tramo tuvo…" options={[{ v: 'aumento', label: 'Aumento' }, { v: 'disminucion', label: 'Disminución' }, { v: 'sin-variacion', label: 'Sin variación' }]} />
-            <Stepper label="Variación (final − inicial)" value={val} onChange={setVal} min={-100} max={100} step={10} signed />
-            <Btn kind="primary" disabled={!cls} onClick={check}>Comprobar tramo</Btn>
-            <Feedback ok={fb.ok} text={fb.text} />
-            <Hints id="s3_scan" hints={['Resta: valor final − valor inicial. Si el resultado es positivo hubo aumento.', `En este tramo: ${fmtM(OFFICIAL_CM[seg + 1])} − ${fmtM(OFFICIAL_CM[seg])}.`, 'Un resultado negativo indica disminución: el signo menos significa que el nivel bajó.']} />
-          </div>
+          <h3 className="font-bold text-lg">Tramo {intervalName(seg)}</h3>
+          <p>Inicial: <strong>{fmtM(OFFICIAL_CM[seg])}</strong> · Final: <strong>{fmtM(OFFICIAL_CM[seg + 1])}</strong>{traveled ? '' : ' · (recórrelo con la vagoneta para habilitar el cálculo)'}</p>
+          <Choice value={cls} onChange={setCls} label="El nivel en este tramo tuvo…" options={[{ v: 'aumento', label: 'Aumento' }, { v: 'disminucion', label: 'Disminución' }, { v: 'sin-variacion', label: 'Sin variación' }]} />
+          <Stepper label="Variación (final − inicial)" value={val} onChange={setVal} min={-100} max={100} step={10} signed />
+          <Btn kind="primary" disabled={!cls} onClick={check}>Comprobar tramo</Btn>
+          <Feedback ok={fb.ok} text={fb.text} />
+          <Hints id="s3_scan" hints={['Resta: valor final − valor inicial. Si el resultado es positivo hubo aumento.', `En este tramo: ${fmtM(OFFICIAL_CM[seg + 1])} − ${fmtM(OFFICIAL_CM[seg])}.`, 'Un resultado negativo indica que el riel baja: hay disminución. Usa las marcas A y B para medirlo con el escáner.']} />
         </div>
       ) : <Extremes />}
     </Shell>
@@ -104,7 +169,7 @@ function Extremes() {
     }
   };
   return (
-    <div className="grid lg:grid-cols-2 gap-4">
+    <div className="grid gap-4">
       <div className="space-y-3">
         <Choice value={inc} onChange={setInc} label="Intervalo de MAYOR INCREMENTO" options={opts} cols={2} />
         <Choice value={dec} onChange={setDec} label="Intervalo de MAYOR DISMINUCIÓN" options={opts} cols={2} />
@@ -150,13 +215,14 @@ export function RatesPanel() {
     }
   };
   return (
-    <Shell title="Tablero de tasas de variación" subtitle="Cambio total frente a tasa media (metros por día)" wide>
-      <div className="grid sm:grid-cols-2 gap-3 text-center">
+    <Shell title="Tablero de tasas de variación" subtitle="Mide con la vagoneta y calcula: cambio total frente a tasa media (m/día)" dock>
+      <div className="grid gap-3 text-center">
         <div className="rounded-xl bg-black/25 p-3"><strong className="text-[#E8B763]">Variación = valor final − valor inicial</strong></div>
         <div className="rounded-xl bg-black/25 p-3"><strong className="text-[#E8B763]">Tasa media = variación del nivel / tiempo transcurrido</strong><br /><span className="text-sm">unidad: metros por día (m/día)</span></div>
       </div>
-      <LineGraph levels={[...OFFICIAL_CM]} compact showVars />
-      <div className="grid md:grid-cols-2 gap-4">
+      <p className="text-sm text-[#F3EEE0]/85">Usa el escáner: marca A y B en los días de cada ejercicio y compara tu cálculo con la lectura del instrumento.</p>
+      <ScanKit />
+      <div className="grid gap-4">
         <div className="rounded-xl bg-black/20 p-3 space-y-2">
           <h3 className="font-bold">Ejercicio 1 · Lunes a miércoles (2 días)</h3>
           <p className="text-sm">Lunes {fmtM(OFFICIAL_CM[0])} → Miércoles {fmtM(OFFICIAL_CM[2])}</p>

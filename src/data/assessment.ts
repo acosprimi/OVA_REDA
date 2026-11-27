@@ -3,7 +3,7 @@
  * Nada está codificado: enunciados, respuestas y explicaciones se derivan de la serie.
  * Los datos de la fase «post» son una serie simulada distinta (no oficial) con las mismas propiedades estructurales.
  */
-import { DAYS, OFFICIAL_CM, computeStats, fmtM, intervalName, variations } from './riverData';
+import { DAYS, OFFICIAL_CM, computeStats, fmtM, intervalName, meanRate, variations } from './riverData';
 
 export type SkillId =
   | 'coordenadas' | 'comparacion' | 'extremos' | 'variaciones' | 'diferencias' | 'tasa' | 'tendencias' | 'argumentacion';
@@ -21,12 +21,13 @@ export const SKILL_NAMES: Record<SkillId, string> = {
 export const SKILL_IDS = Object.keys(SKILL_NAMES) as SkillId[];
 
 export type Phase = 'pre' | 'post';
-export type TaskKind = 'compare' | 'locate' | 'interval' | 'conclusion';
-export const TASK_KINDS: TaskKind[] = ['compare', 'locate', 'interval', 'conclusion'];
+export type TaskKind = 'compare' | 'locate' | 'interval' | 'rate' | 'conclusion';
+export const TASK_KINDS: TaskKind[] = ['compare', 'locate', 'interval', 'rate', 'conclusion'];
 export const TASK_SKILLS: Record<TaskKind, SkillId[]> = {
   compare: ['comparacion', 'diferencias'],
   locate: ['coordenadas'],
   interval: ['variaciones', 'tendencias'],
+  rate: ['tasa'],
   conclusion: ['argumentacion', 'extremos'],
 };
 
@@ -50,7 +51,7 @@ export interface TaskSpec {
   /** compare */
   a?: number; // índice de día
   b?: number;
-  answerCm: number; // compare: |diferencia|; locate: valor a ubicar; interval: índice del tramo; conclusion: índice de afirmación correcta
+  answerCm: number; // compare: |diferencia|; locate: valor a ubicar; interval: índice del tramo; rate: tasa media en cm/día; conclusion: índice de afirmación correcta
   day?: number; // locate
   statements?: Statement[]; // conclusion
   explain: string;
@@ -94,6 +95,18 @@ export function buildTask(kind: TaskKind, phase: Phase): TaskSpec {
       explain: `Entre ${intervalName(i)} el nivel pasó de ${fmtM(l[i])} a ${fmtM(l[i + 1])}: variación = ${fmtM(vars[i], { sign: true })}. Es la mayor disminución porque ninguna otra variación negativa tiene un valor menor.`,
     };
   }
+  if (kind === 'rate') {
+    // intervalo de dos días con tasa exacta (cm/día entero): Miércoles → Viernes en ambas series (datos distintos)
+    const a = 2;
+    const b = 4;
+    const r = meanRate(l, a, b);
+    return {
+      kind, phase, levels: l, skills, a, b, answerCm: r,
+      title: 'Calcula una tasa media de variación',
+      prompt: `Entre el ${DAYS[a].toLowerCase()} (${fmtM(l[a])}) y el ${DAYS[b].toLowerCase()} (${fmtM(l[b])}) pasaron ${b - a} días. Ajusta la pendiente hasta indicar cuántos metros cambió el nivel, en promedio, por cada día.`,
+      explain: `Tasa media = variación ÷ tiempo = (${fmtM(l[b], { unit: false })} − ${fmtM(l[a], { unit: false })}) m ÷ ${b - a} días = ${fmtM(l[b] - l[a], { sign: true })} ÷ ${b - a} = ${(r / 100).toFixed(2).replace('.', ',')} m/día.`,
+    };
+  }
   // conclusión respaldada por datos
   const mx = st.maxIdx[0];
   const last = l.length - 1;
@@ -126,15 +139,25 @@ export const buildPhase = (phase: Phase) => TASK_KINDS.map((k) => buildTask(k, p
 
 /** Evalúa una respuesta (sin explicaciones). Devuelve si es correcta. */
 export function checkAnswer(t: TaskSpec, ans: { value?: number; interval?: number; statement?: number; evidence?: number[] }): boolean {
-  if (t.kind === 'compare') return ans.value === t.answerCm;
-  if (t.kind === 'locate') return ans.value === t.answerCm;
+  if (t.kind === 'compare' || t.kind === 'locate' || t.kind === 'rate') return ans.value === t.answerCm;
   if (t.kind === 'interval') return ans.interval === t.answerCm;
   const s = t.statements?.[ans.statement ?? -1];
-  return !!s && s.true && (ans.evidence ?? []).some((e) => s.evidence.includes(e));
+  return !!s && s.true && evidenceOk(s.evidence, ans.evidence ?? []);
+}
+
+/**
+ * V3 · La evidencia es válida solo si TODOS los días elegidos son pertinentes y se incluyen todos los necesarios.
+ * (La V2 usaba some(): marcar los siete días «contenía» el día correcto y se aceptaba cualquier selección.)
+ */
+export function evidenceOk(required: readonly number[], chosen: readonly number[]): boolean {
+  const set = new Set(chosen);
+  if (set.size === 0 || required.length === 0) return false;
+  return set.size === required.length && required.every((e) => set.has(e));
 }
 
 /** Etiqueta de la respuesta registrada para el docente (texto legible). */
 export function describeAnswer(t: TaskSpec, ans: { value?: number; interval?: number; statement?: number; evidence?: number[] }): string {
+  if (t.kind === 'rate') return ans.value === undefined ? '—' : `${(ans.value / 100).toFixed(2).replace('.', ',')} m/día`;
   if (t.kind === 'compare' || t.kind === 'locate') return ans.value === undefined ? '—' : fmtM(ans.value);
   if (t.kind === 'interval') return ans.interval === undefined ? '—' : intervalName(ans.interval);
   const ev = (ans.evidence ?? []).map((i) => DAYS[i]).join(', ') || 'sin evidencia';
@@ -156,6 +179,10 @@ export interface TaskRecord {
   afterInstruction?: boolean;
   /** terminó viendo la explicación sin acierto propio */
   assisted?: boolean;
+  /** V3 · la respuesta quedó registrada (el diagnóstico es a ciegas: no se revela nada hasta terminar los cinco retos) */
+  answered?: boolean;
+  /** V3 · respuesta correcta o no en el registro (el diagnóstico no corrige durante la prueba) */
+  wrongAnswers?: number;
 }
 export type PhaseRecord = Partial<Record<TaskKind, TaskRecord>>;
 

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
-import { Kit, mats, mesh, shareGeo, labelSprite } from '../../engine/kit';
-import { OFFICIAL_CM } from '../../data/riverData';
+import { Kit, mats, mesh, shareGeo, labelSprite, setSpriteText } from '../../engine/kit';
+import { DAYS_SHORT, OFFICIAL_CM, fmtM } from '../../data/riverData';
+import { getMech } from '../../core/mech';
+import { CIRCUIT } from '../layout';
 import { getState, openPanel } from '../../core/state';
 import { DataCircuit } from '../circuit';
 import { RobotArm, crate, crate2, consoleDesk, pieceGeo, table, pole } from '../props';
@@ -21,7 +23,6 @@ export function buildS2(ctx: StationCtx): StationBase {
   hk.box(50, 8.5, 0.4, 0x24393c, 0, 4.25, 29.4).box(50, 0.25, 0.42, 0x50c8c3, 0, 6.3, 29.4);
   // pizarra de ejes
   hk.box(13, 5.6, 0.1, 0x0d1a1c, 0, 3.6, 29.1).box(0.12, 4.4, 0.06, 0xe8b763, -5.2, 3.6, 29.0).box(10.2, 0.12, 0.06, 0xe8b763, 0, 1.6, 29.0);
-  for (let i = 0; i < 7; i++) hk.box(0.3, 0.3, 0.06, 0x50c8c3, -4.6 + i * 1.5, 1.6 + [0, 0.5, 1.2, 0.8, 1.5, 1.0, 0.3][i] * 1.5 + 0.4, 28.95);
   s.group.add(mesh(shareGeo(hk.build()), mats.metal(), ctx.q.shadows, true));
   const ly = labelSprite('Días', 1.8, undefined, 160, 64);
   ly.position.set(0.4, 0.8, 28.9);
@@ -72,6 +73,40 @@ export function buildS2(ctx: StationCtx): StationBase {
 
   const gate = s.gate(25);
 
+  /* --------- V3 · pizarra de coordenadas VIVA: cursor, guías a los ejes, puntos y segmentos construidos --------- */
+  const bx = (i: number) => -4.6 + i * 1.5;
+  const by = (cm: number) => 1.6 + ((cm - 200) / 200) * 3.0;
+  const BZ = 28.88;
+  const amber = new THREE.MeshBasicMaterial({ color: 0xe8b763 });
+  const green = new THREE.MeshBasicMaterial({ color: 0x7ee08a });
+  const unit = new THREE.BoxGeometry(1, 1, 1);
+  const ball = new THREE.SphereGeometry(1, 12, 8);
+  const bar = (m: THREE.Material) => { const b = new THREE.Mesh(unit, m); s.group.add(b); return b; };
+  // marcas de la escala (cada 0,5 m) y de los días sobre los ejes
+  const tick = new Kit();
+  for (let cm = 200; cm <= 400; cm += 50) tick.box(0.35, 0.05, 0.05, 0xe8b763, -5.2, by(cm), BZ + 0.05);
+  for (let i = 0; i < 7; i++) tick.box(0.05, 0.3, 0.05, 0xe8b763, bx(i), 1.6, BZ + 0.05);
+  s.group.add(mesh(shareGeo(tick.build()), mats.metal()));
+  for (const cm of [200, 300, 400]) { const l = labelSprite(fmtM(cm, { unit: false }), 0.9, undefined, 96, 48); l.position.set(-5.85, by(cm), BZ); s.group.add(l); }
+  DAYS_SHORT.forEach((d, i) => { const l = labelSprite(d, 0.95, undefined, 96, 48); l.position.set(bx(i), 1.1, BZ); s.group.add(l); });
+  const cur = new THREE.Mesh(ball, amber); cur.scale.setScalar(0.22); s.group.add(cur);
+  const gv = bar(amber); const gh = bar(amber);
+  const cl = labelSprite('(Lun; 2,4 m)', 3.2, '#E8B763', 320, 64); s.group.add(cl);
+  const pts = Array.from({ length: 7 }, () => { const m = new THREE.Mesh(ball, green); m.scale.setScalar(0.2); m.visible = false; s.group.add(m); return m; });
+  const lines = Array.from({ length: 6 }, () => { const b = bar(green); b.scale.set(1, 0.07, 0.07); b.visible = false; return b; });
+  const ghost = new THREE.Mesh(ball, amber);
+  ghost.scale.setScalar(0.55);
+  (ghost.material as THREE.MeshBasicMaterial).transparent = true;
+  (ghost.material as THREE.MeshBasicMaterial).opacity = 0.6;
+  ghost.visible = false;
+  mini.group.add(ghost);
+  const badMat = new THREE.MeshBasicMaterial({ color: 0xff7a4a, transparent: true, opacity: 0.9 });
+  const badPiece = new THREE.Mesh(pieceGeo(), badMat);
+  badPiece.visible = false;
+  s.group.add(badPiece);
+  let badT = 0;
+  let lastCl = '';
+
   /* --------- estado de ensamblaje --------- */
   const revealed = [...getState().progress.s2Points];
   const queued = [...revealed];
@@ -86,13 +121,14 @@ export function buildS2(ctx: StationCtx): StationBase {
   };
   applyReveal(true);
 
-  interface ArmSt { phase: Phase; queue: number[]; cur: number; slideX: number; piece: THREE.Mesh; wait: number }
+  interface QItem { i: number; bad?: boolean; day?: number; cm?: number }
+  interface ArmSt { phase: Phase; queue: QItem[]; cur: number; slideX: number; piece: THREE.Mesh; wait: number; bad: boolean; badPos: THREE.Vector3 }
   const st: ArmSt[] = arms.map((a) => {
     const piece = mesh(pieceGeo(), mats.solid(), false, false);
     piece.visible = false;
     piece.position.y = -0.35;
     a.tip.add(piece);
-    return { phase: 'idle', queue: [], cur: -1, slideX: a.group.position.x, piece, wait: 0 };
+    return { phase: 'idle', queue: [], cur: -1, slideX: a.group.position.x, piece, wait: 0, bad: false, badPos: new THREE.Vector3() };
   });
   const toLocal = (a: RobotArm, w: THREE.Vector3) => {
     a.group.updateWorldMatrix(true, true);
@@ -111,7 +147,15 @@ export function buildS2(ctx: StationCtx): StationBase {
       a.update(dt);
       if (k.phase === 'idle') {
         if (k.queue.length) {
-          k.cur = k.queue.shift()!;
+          const q = k.queue.shift()!;
+          k.cur = q.i;
+          k.bad = !!q.bad;
+          if (q.bad) {
+            // decisión matemática errónea: el brazo lleva la pieza al lugar que el jugador eligió (día y altura), no al correcto
+            const lp = new THREE.Vector3(q.day! * CIRCUIT.spacing, ((q.cm! - 240) / 100) * CIRCUIT.yScale, 0);
+            mini.group.updateWorldMatrix(true, false);
+            k.badPos.copy(mini.group.localToWorld(lp));
+          }
           k.phase = 'toBin';
           ctx.sfx('arm');
           k.slideX = bins[i].x;
@@ -121,7 +165,7 @@ export function buildS2(ctx: StationCtx): StationBase {
         }
         return;
       }
-      const node = () => mini.world(k.cur, new THREE.Vector3(), true);
+      const node = () => (k.bad ? k.badPos.clone() : mini.world(k.cur, new THREE.Vector3(), true));
       const binW = () => s.w(bins[i].x, bins[i].z, 0.9);
       const reachX = k.phase === 'carry' || k.phase === 'place' ? node().x - s.st.cx : k.slideX;
       const slid = slide(a, reachX, dt);
@@ -164,11 +208,20 @@ export function buildS2(ctx: StationCtx): StationBase {
           if (a.atTarget()) {
             k.piece.visible = false;
             a.open = 1;
-            revealed[k.cur] = true;
-            applyReveal(false);
-            ctx.sparks(node(), 0xe8b763, 26);
-            ctx.sfx('place');
-            ctx.sfx('ok');
+            if (k.bad) {
+              // la pieza queda mal alineada: se ve en el sitio equivocado y el brazo la retira
+              badPiece.position.copy(s.group.worldToLocal(node()));
+              badPiece.visible = true;
+              badT = 2.6;
+              ctx.sparks(node(), 0xff7a4a, 22);
+              ctx.sfx('err');
+            } else {
+              revealed[k.cur] = true;
+              applyReveal(false);
+              ctx.sparks(node(), 0xe8b763, 26);
+              ctx.sfx('place');
+              ctx.sfx('ok');
+            }
             k.phase = 'home';
             const n = node();
             a.moveTo(toLocal(a, n.clone().setY(n.y + 3)));
@@ -186,12 +239,63 @@ export function buildS2(ctx: StationCtx): StationBase {
     });
   });
 
+  let lastSeq = getMech('s2').attempt?.seq ?? 0;
+  s.focusPts.coords = { cam: [0, 3.5, 7.5], look: [0, 3.2, 25] };
+  s.updaters.push((dt, t) => {
+    const m = getMech('s2');
+    // cursor y guías sobre la pizarra (solo con la consola abierta)
+    const on = !!m.active;
+    for (const o of [cur, gv, gh, cl, ghost]) o.visible = on;
+    if (on) {
+      const day = m.day ?? 0;
+      const cm = m.cm ?? 300;
+      const x = bx(day);
+      const y = by(cm);
+      cur.position.set(x, y, BZ);
+      cur.scale.setScalar(0.22 + Math.sin(t * 6) * 0.02);
+      gv.position.set(x, (y + 1.6) / 2, BZ); gv.scale.set(0.04, Math.max(0.01, y - 1.6), 0.04);
+      gh.position.set((x - 5.2) / 2, y, BZ); gh.scale.set(Math.max(0.01, x + 5.2), 0.04, 0.04);
+      cl.position.set(x + 1.2, y + 0.45, BZ);
+      const txt = `(${DAYS_SHORT[day]}; ${fmtM(cm, { unit: false })} m)`;
+      if (txt !== lastCl) { lastCl = txt; setSpriteText(cl, txt, '#E8B763', 320, 64); }
+      ghost.position.set(day * CIRCUIT.spacing, ((cm - 240) / 100) * CIRCUIT.yScale, 0);
+      ghost.scale.setScalar(0.5 + Math.sin(t * 6) * 0.05);
+    }
+    // puntos y segmentos construidos
+    revealed.forEach((r, i) => {
+      pts[i].visible = r;
+      pts[i].position.set(bx(i), by(OFFICIAL_CM[i]), BZ);
+      if (i < 6) {
+        const ln = lines[i];
+        ln.visible = !!(r && revealed[i + 1]);
+        if (ln.visible) {
+          const x0 = bx(i), y0 = by(OFFICIAL_CM[i]), x1 = bx(i + 1), y1 = by(OFFICIAL_CM[i + 1]);
+          ln.position.set((x0 + x1) / 2, (y0 + y1) / 2, BZ);
+          ln.rotation.z = Math.atan2(y1 - y0, x1 - x0);
+          ln.scale.x = Math.hypot(x1 - x0, y1 - y0);
+        }
+      }
+    });
+    // intento nuevo desde la consola: si fue erróneo, un brazo ejecuta esa decisión
+    const att = m.attempt;
+    if (att && att.seq !== lastSeq) {
+      lastSeq = att.seq;
+      if (!att.ok) st[att.seq % 2].queue.push({ i: att.target, bad: true, day: att.day, cm: att.cm });
+    }
+    if (badT > 0) {
+      badT -= dt;
+      badMat.opacity = Math.max(0, Math.min(0.9, badT));
+      badPiece.rotation.y += dt * 2;
+      if (badT <= 0) badPiece.visible = false;
+    }
+  });
+
   s.sync = (animated) => {
     const p = getState().progress;
     p.s2Points.forEach((ok, i) => {
       if (ok && !queued[i]) {
         queued[i] = true;
-        if (animated) st[i % 2].queue.push(i);
+        if (animated) st[i % 2].queue.push({ i });
         else {
           revealed[i] = true;
           applyReveal(true);

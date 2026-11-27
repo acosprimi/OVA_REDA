@@ -3,7 +3,7 @@ import { VoiceStatus } from './Voice';
 import { useEffect, useState, type ReactNode } from 'react';
 import { DAYS, OFFICIAL_CM, REFERENCES, SIM_NOTICE, fmtM } from '../data/riverData';
 import {
-  JOURNAL, STATION_ITEMS, closeScreen, computeReport, getState, isDone, openPanel, openScreen, setState, stationComplete, updateSettings, useStore, GRADED, resetProgress, clearScreens, saveNow, say,
+  JOURNAL, STATION_ITEMS, canOpenPanel, closeScreen, computeReport, getState, isDone, openPanel, openScreen, setState, stationComplete, updateSettings, useStore, GRADED, resetProgress, clearScreens, saveNow, say,
 } from '../core/state';
 import { STATION_NAMES } from '../world/layout';
 import { audio } from '../audio/audio';
@@ -306,7 +306,7 @@ export function Help() {
 
 /* ------------------------------------- Modo accesible 2D ------------------------------------- */
 const HUB: { k: number; items: { id: string; label: string; item: string }[] }[] = [
-  { k: 0, items: [{ id: 's1_diag', label: 'Diagnóstico inicial (4 retos)', item: 's1_diag' }, { id: 's1_sensor', label: 'Sensor de nivel', item: 's1_sensor' }, { id: 's1_ruler', label: 'Regla graduada', item: 's1_ruler' }, { id: 's1_records', label: 'Mesa de registros', item: 's1_records' }, { id: 's1_terminal', label: 'Terminal científica', item: 's1_terminal' }] },
+  { k: 0, items: [{ id: 's1_diag', label: 'Diagnóstico inicial (5 retos)', item: 's1_diag' }, { id: 's1_sensor', label: 'Sensor de nivel', item: 's1_sensor' }, { id: 's1_ruler', label: 'Regla graduada', item: 's1_ruler' }, { id: 's1_records', label: 'Mesa de registros', item: 's1_records' }, { id: 's1_terminal', label: 'Terminal científica', item: 's1_terminal' }] },
   { k: 1, items: [{ id: 's2_console', label: 'Consola de coordenadas (ejes y puntos)', item: 's2_points' }] },
   { k: 2, items: [{ id: 's3_scanner', label: 'Escáner de variaciones', item: 's3_extremes' }, { id: 's3_rates', label: 'Tablero de tasas', item: 's3_rate' }] },
   { k: 3, items: [{ id: 's4_lab', label: 'Laboratorio y experimentos', item: 's4_e5' }] },
@@ -335,7 +335,7 @@ export function Hub() {
               {!unlocked && <p className="text-sm">Bloqueada: completa la estación anterior.</p>}
               <div className="mt-2 flex flex-wrap gap-2">
                 {items.map((it) => (
-                  <Btn key={it.id} disabled={!unlocked} kind={isDone(p, it.item) ? 'ok' : 'ghost'} onClick={() => openPanel(it.id)}>{isDone(p, it.item) ? '✓ ' : ''}{it.label}</Btn>
+                  <Btn key={it.id} disabled={!unlocked || !canOpenPanel(it.id, p)} title={canOpenPanel(it.id, p) ? undefined : 'Completa primero el diagnóstico inicial'} kind={isDone(p, it.item) ? 'ok' : 'ghost'} onClick={() => openPanel(it.id)}>{isDone(p, it.item) ? '✓ ' : ''}{it.label}</Btn>
                 ))}
               </div>
             </section>

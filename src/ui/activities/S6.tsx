@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CLAIM, DAYS, OFFICIAL_CM, fmtM, weekSummary } from '../../data/riverData';
 import { LEVEL_LABEL } from '../../data/assessment';
+import { TASK_KINDS } from '../../data/assessment';
 import { getState, closePanel, computeReport, markDone, patchProgress, recordCheck, say, setState, useStore, GRADED, isDone, CHALLENGES, resetProgress, stationComplete } from '../../core/state';
 import { audio } from '../../audio/audio';
 import { Btn, Choice, Feedback, Hints, Icon, LineGraph, Shell } from '../components';
@@ -96,6 +97,17 @@ export function ReportBody({ compact = false }: { compact?: boolean }) {
         <div className="rounded-xl bg-black/30 p-3"><div className="text-3xl font-black">{r.doneCount}/{r.total}</div><div className="text-sm">Actividades completadas · {r.retries} reintentos · {r.hints} pistas</div></div>
       </div>
       <p className="text-sm text-[#F3EEE0]/75">{r.statusNote} El porcentaje de intentos correctos no es lo mismo que dominar una habilidad.</p>
+      <section className="rounded-xl bg-black/25 p-3 space-y-1" aria-label="Indicadores separados">
+        <h3 className="font-bold text-[#E8B763]">Indicadores por separado (ninguno equivale por sí solo al dominio)</h3>
+        <ul className="text-sm list-disc pl-5 space-y-0.5">
+          <li><strong>Diagnóstico inicial</strong> (punto de partida, sin ayuda): {r.breakdown.diagnosticPre.done ? `${r.breakdown.diagnosticPre.firstCorrect}/${r.breakdown.diagnosticPre.total} retos acertados en la primera y única respuesta` : 'sin completar'}.</li>
+          <li><strong>Precisión al primer intento</strong> en las actividades de práctica: {r.breakdown.firstAttemptPractice.clean}/{r.breakdown.firstAttemptPractice.done} cerradas sin error previo.</li>
+          <li><strong>Respuestas incorrectas</strong>: {r.breakdown.incorrectAnswers} en total · <strong>actividades con reintento</strong>: {r.breakdown.activitiesRetried}.</li>
+          <li><strong>Pistas utilizadas</strong>: {r.breakdown.hintsUsed}.</li>
+          <li><strong>Desempeño final</strong> (verificación equivalente, sin ayuda): {r.breakdown.finalVerification.done ? `${r.breakdown.finalVerification.firstCorrect}/${r.breakdown.finalVerification.total} retos` : 'sin completar'}{r.breakdown.improved.length ? ` · avanzó en: ${r.breakdown.improved.join(', ')}` : ''}{r.breakdown.toReview.length ? ` · por repasar: ${r.breakdown.toReview.join(', ')}` : ''}.</li>
+        </ul>
+        <p className="text-xs text-[#F3EEE0]/75">Haber terminado una actividad tras varios intentos muestra perseverancia, no dominio: el dominio se lee en la verificación final y en la argumentación escrita, que queda disponible para revisión docente.</p>
+      </section>
       <section>
         <h3 className="font-bold text-[#E8B763] mb-1">Diagnóstico inicial y verificación final</h3>
         {r.diag.rows.length === 0 ? <p className="text-sm">Aún no hay datos: completa el diagnóstico de la Base Sinú y la verificación del Observatorio.</p> : (
@@ -104,7 +116,7 @@ export function ReportBody({ compact = false }: { compact?: boolean }) {
             <tbody>{r.diag.rows.map((x) => <tr key={x.skill} className="border-b border-white/10"><td className="py-1">{x.name}</td><td>{x.pre ? LEVEL_LABEL[x.pre] : '—'}</td><td>{x.post ? LEVEL_LABEL[x.post] : '—'}</td><td>{x.change}</td></tr>)}</tbody>
           </table></div>
         )}
-        <p className="text-sm mt-1">Retos acertados al primer intento: diagnóstico <strong>{r.diag.preDone ? `${r.diag.preFirst}/4` : '—'}</strong> · verificación final <strong>{r.diag.postDone ? `${r.diag.postFirst}/4` : '—'}</strong>. Son evidencia de una sesión, no una calificación.</p>
+        <p className="text-sm mt-1">Retos acertados al primer intento: diagnóstico <strong>{r.diag.preDone ? `${r.diag.preFirst}/${TASK_KINDS.length}` : '—'}</strong> · verificación final <strong>{r.diag.postDone ? `${r.diag.postFirst}/${TASK_KINDS.length}` : '—'}</strong>. Son evidencia de una sesión, no una calificación.</p>
       </section>
       <section>
         <h3 className="font-bold text-[#E8B763] mb-1">Desafíos de calibración</h3>
