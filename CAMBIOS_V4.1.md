@@ -24,3 +24,10 @@ El ZIP de main aportado (commit 0313d9f2e932528be6dd9dc0e4ed39b1e4ecf0fd) coinci
 Personaje articulado con archivo real, embarcadero y nuevas cinemáticas, corrección visual de pies, audio natural, HUD integral, integración de retos nuevos dentro de estaciones, feedback de predicciones dinámico, ocultación completa de respuestas futuras en el entorno, validación visual y móvil. Esta es una versión de recuperación 4.1, no una V5 completa. No se modificó INFORME.md.
 
 Para probar: `npm ci`, `npm run check`, `npm run build`, `npm run preview`. Probar la URL con `?debug=1` y sin ese parámetro en ventanas independientes. Verificar que no se crucen las partidas. Conservar respaldo de main y no superponer archivos de ambas arquitecturas.
+
+## Parche de compatibilidad de pruebas (Node.js 26)
+- `game.test.ts`, `v2.test.ts`, `v3.test.ts`, `tracer.test.ts` y `world.test.ts`: instalación de un navegador simulado con `Object.defineProperty`, sin asignar a un getter de solo lectura. Los mocks de animación de las cuatro suites que simulan el motor se configuran incondicionalmente.
+- Las siete suites que usan almacenamiento simulado lo instalan mediante `Object.defineProperty` para evitar depender del almacenamiento global nativo de Node.
+- Se eliminó la importación duplicada de `assert` de `v3.test.ts`.
+- `station7.test.tsx`: se actualizó una aserción de retroalimentación al mensaje de referencia de V4.1 y se añadió una comprobación de los parámetros observados registrados; no se eliminó la comprobación de la explicación matemática.
+- Validación de este parche: sintaxis y transpilación aislada de los diez archivos de prueba correctas; ejecución aislada de los cinco bloques de mocks con getters globales simulados, correcta. Entorno Node 22.16.0, no Node 26.8.2. La suite completa sigue sin reproducirse aquí: `npm ci --offline` falla por falta de yallist. La compilación de producción de la base fue reportada como exitosa por el usuario antes de este parche; no se repitió aquí. No se cambió `src/`, `public/`, dependencias ni configuración del despliegue.

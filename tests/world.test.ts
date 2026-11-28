@@ -4,9 +4,9 @@ const ctx2d = new Proxy({}, { get: () => () => ({ width: 10 }), set: () => true 
 g.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ctx2d, style: {} }), addEventListener() {}, removeEventListener() {}, hidden: false };
 g.window = g; g.window.innerWidth = 1280; g.window.innerHeight = 720;
 const store: Record<string, string> = {};
-g.localStorage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
+Object.defineProperty(g, 'localStorage', { value: { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } }, configurable: true, writable: true });
 g.matchMedia = () => ({ matches: false });
-if (!g.navigator) g.navigator = {};
+Object.defineProperty(g, 'navigator', { value: { hardwareConcurrency: 8 }, configurable: true, writable: true });
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 

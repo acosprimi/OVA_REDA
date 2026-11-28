@@ -6,11 +6,14 @@ canvas.parentElement = canvas;
 g.document = { createElement: () => canvas, addEventListener() {}, removeEventListener() {}, hidden: false, pointerLockElement: null, exitPointerLock() {} };
 g.window = g; g.window.innerWidth = 1280; g.window.innerHeight = 720; g.window.addEventListener = () => {}; g.window.removeEventListener = () => {};
 const store: Record<string, string> = {};
-g.localStorage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
+Object.defineProperty(g, 'localStorage', { value: { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } }, configurable: true, writable: true });
 g.matchMedia = () => ({ matches: false });
 g.ResizeObserver = class { observe() {} disconnect() {} };
-g.navigator = g.navigator ?? { hardwareConcurrency: 8 }; g.requestAnimationFrame = () => 0; g.cancelAnimationFrame = () => {};
-import assert from 'node:assert/strict';
+// Node exposes navigator as a getter; install a deterministic mock without assigning to it.
+Object.defineProperty(g, 'navigator', { value: { hardwareConcurrency: 8 }, configurable: true, writable: true });
+// Frame mocks are unconditional, including when Node already provides navigator.
+g.requestAnimationFrame = () => 0;
+g.cancelAnimationFrame = () => {};
 import assert from 'node:assert/strict';
 
 const run = async () => {

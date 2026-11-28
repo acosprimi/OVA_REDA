@@ -2,7 +2,8 @@
 import { JSDOM } from 'jsdom';
 const dom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'http://localhost/', pretendToBeVisual: true });
 const g = globalThis as any;
-g.window = dom.window; g.document = dom.window.document; g.localStorage = dom.window.localStorage;
+g.window = dom.window; g.document = dom.window.document;
+Object.defineProperty(g, 'localStorage', { value: dom.window.localStorage, configurable: true, writable: true });
 Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true });
 g.HTMLElement = dom.window.HTMLElement; g.Node = dom.window.Node; g.matchMedia = () => ({ matches: false });
 g.requestAnimationFrame = (f: any) => setTimeout(f, 16); g.cancelAnimationFrame = (i: any) => clearTimeout(i);

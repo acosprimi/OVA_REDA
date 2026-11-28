@@ -2,7 +2,8 @@
 import { JSDOM } from 'jsdom';
 const dom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'http://localhost/', pretendToBeVisual: true });
 const g = globalThis as any;
-g.window = dom.window; g.document = dom.window.document; g.localStorage = dom.window.localStorage;
+g.window = dom.window; g.document = dom.window.document;
+Object.defineProperty(g, 'localStorage', { value: dom.window.localStorage, configurable: true, writable: true });
 Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true });
 g.HTMLElement = dom.window.HTMLElement; g.Node = dom.window.Node; g.matchMedia = () => ({ matches: false });
 g.requestAnimationFrame = (f: any) => setTimeout(f, 16); g.cancelAnimationFrame = (i: any) => clearTimeout(i);
@@ -102,7 +103,9 @@ const run = async () => {
   await mount(h(S7Panel, { key: 'l2', level: 'l2' }));
   await act(async () => { (document.querySelectorAll('input[type=radio]')[0] as HTMLInputElement).click(); }); await click(/Registrar predicción/);
   assert.equal(state.getState().progress.s7.pred.l2.ok, false, 'las predicciones incorrectas se aceptan'); assert.ok(getMech('s7').lock.a && !getMech('s7').lock.b, 'en el nivel 2 no interviene a');
-  await click(/Aumentar b/); await click(/Contrastar/); assert.match(text(), /No coincide con lo observado/);
+  await click(/Aumentar b/); await click(/Contrastar/); assert.match(text(), /Revisa la pregunta de referencia/);
+  assert.match(text(), /Modelo observado:/);
+  assert.deepEqual(state.getState().progress.s7.pred.l2.observed, getMech('s7').q, 'el contraste registra los parámetros observados');
   assert.match(text(), /0,30 m\/día es la pendiente/);
   await mount(h(S7Panel, { key: 'l3', level: 'l3' }));
   const h1 = requestHelp('l3'); assert.equal(h1.stage, 1); assert.match(h1.text, /Pensemos juntos/); assert.ok(!/estimaci[oó]n del d[ií]a 2,5/.test(h1.text));
