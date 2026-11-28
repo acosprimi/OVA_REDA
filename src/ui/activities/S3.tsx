@@ -5,8 +5,11 @@ import { audio } from '../../audio/audio';
 import { getMech, setMech, useFocus, useKeys, useMech } from '../../core/mech';
 import { ScanReadout, heightAt } from '../Scanner';
 import { Btn, Choice, Feedback, Hints, Icon, LineGraph, NumInput, Shell, Stepper, useDone } from '../components';
+import { TracerTabs } from '../Tracer';
+import { dataPlan } from '../../data/tracer';
 
 const VARS = variations(OFFICIAL_CM);
+const S3_PLAN = dataPlan(OFFICIAL_CM, 's3', 'Circuito oficial (datos simulados)');
 
 /* ------------------------------------------------------------------------------------------------
  * V3 · Escáner de la vagoneta. La vagoneta de la maqueta holográfica recorre el circuito (con flechas, botones,
@@ -66,6 +69,10 @@ function ScanKit() {
         <input type="range" min={0} max={6} step={0.05} value={m.pos} onChange={(e) => moveScan(Number(e.target.value), [])} aria-label="Posición de la vagoneta del escáner" aria-valuetext={`${DAYS[Math.round(m.pos)]}`} className="flex-1 h-9 accent-[#E8B763]" />
         <Btn onClick={() => go(0.25)} title="Avanzar (→)"><Icon name="right" /></Btn>
       </div>
+      <details className="rounded-lg bg-black/20 p-2">
+        <summary className="cursor-pointer font-semibold min-h-[36px]">Trazador de funciones: coordenadas, tabla, tramos y retos (también al conducir el circuito real)</summary>
+        <div className="mt-2"><TracerTabs plan={S3_PLAN} day={m.pos} a={m.a} b={m.b} onMark={(w, d) => setMech('s3', { [w]: Math.max(0, Math.min(6, Math.round(d))) })} onClear={() => setMech('s3', { a: null, b: null })} /></div>
+      </details>
       <ScanReadout levels={L} pos={m.pos} a={m.a} b={m.b} onMarkA={() => setMech('s3', { a: Math.round(m.pos) })} onMarkB={() => setMech('s3', { b: Math.round(m.pos) })} onClear={() => setMech('s3', { a: null, b: null })} />
     </div>
   );

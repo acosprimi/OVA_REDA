@@ -4,6 +4,7 @@ import { voice, type SayOpts } from '../audio/voice';
 import { mistakeNudge, reinforcements, skillLevels, supportFor } from './adaptive';
 import { PANEL_INTRO } from './narration';
 import { LEVEL_LABEL, SKILL_NAMES, TASK_KINDS, phaseLevels, type Level, type PhaseRecord, type SkillId } from '../data/assessment';
+import { emptyRubric, freshS7, mergeS7, type S7Progress } from '../data/station7';
 
 export type Mode = 'menu' | 'loading' | 'intro' | 'driving' | 'walking' | 'interacting' | 'paused' | 'results';
 export type Quality = 'high' | 'light' | 'auto';
@@ -30,9 +31,19 @@ export interface ItemStat {
   done: boolean;
 }
 
+/** V4 · respuesta registrada en un punto de control del trazador (práctica, no calificada). */
+export interface TracerRec { choice: number; correct: boolean; at: number }
+/** V4 · bitácora del laboratorio (Estación 4): predicción, valores modificados, resultado y explicación del estudiante. */
+export interface S4LogEntry { ex: string; title: string; pred: number | null; predText: string; predOk: boolean | null; values: number[]; result: string; explanation: string; at: number }
+/** Versión del esquema de la partida (4 = V4 con estación 7, trazador y bitácora). Las partidas anteriores se migran sin perder datos. */
+export const SCHEMA = 4;
+
 export interface Progress {
   version: 1;
+  /** V4 · esquema de datos (ausente en partidas V1–V3) */
+  schema?: number;
   started: boolean;
+  studiedBeforeDiag?: boolean;
   unlocked: number; // índice de la última estación desbloqueada (0-5)
   station: number; // estación donde está el jugador
   items: Record<string, ItemStat>;
@@ -50,11 +61,13 @@ export interface Progress {
   introDone: boolean;
   diag: { pre: PhaseRecord; post: PhaseRecord };
   /** Informe argumentado del estudiante (evidencias elegidas + explicación propia + autoevaluación). No se califica automáticamente. */
-  report: { evidence: string[]; text: string; selfCheck: boolean[]; savedAt: number | null; rubricSelf: number[] | null };
-  /** V4 · registro de experimentos (Estación 4): predicción, valores modificados, resultado y explicación. */
-  expLog: { id: string; t: number; predOk: boolean | null; values: number[]; note: string }[];
-  /** V4 · Estación 7 (Centro de modelación): progreso FORMATIVO independiente de la evaluación principal. */
-  s7: { openedAt: number | null; levels: Record<string, { done: string[]; attempts: number; log: { id: string; t: number; phase: string; text?: string }[] }> };
+  report: { evidence: string[]; text: string; selfCheck: boolean[]; savedAt: number | null; rubric: (0 | 1 | 2 | null)[] };
+  /* V4 */
+  /** Estación 7 opcional: progreso FORMATIVO independiente (no entra en items, GRADED, medallas ni comparación diagnóstica). */
+  s7: S7Progress;
+  /** Predicciones de los puntos de control del trazador (clave `plan:punto`). */
+  tracer: Record<string, TracerRec>;
+  s4Log: S4LogEntry[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -74,6 +87,7 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export const freshProgress = (): Progress => ({
   version: 1,
+  schema: SCHEMA,
   started: false,
   unlocked: 0,
   station: 0,
@@ -90,13 +104,11 @@ export const freshProgress = (): Progress => ({
   playedMs: 0,
   introDone: false,
   diag: { pre: {}, post: {} },
-  report: { evidence: [], text: '', selfCheck: [false, false, false, false], savedAt: null, rubricSelf: null },
-  expLog: [],
-  s7: { openedAt: null, levels: {} },
+  report: { evidence: [], text: '', selfCheck: [false, false, false, false], savedAt: null, rubric: emptyRubric() },
+  s7: freshS7(),
+  tracer: {},
+  s4Log: [],
 });
-
-/** V4 · la Estación 7 se abre al terminar el recorrido principal (informe entregado); nunca lo bloquea. */
-export const canOpenS7 = (p: Progress) => stationComplete(p, 5);
 
 export interface GameState {
   mode: Mode;
@@ -118,7 +130,8 @@ export interface GameState {
 }
 export const TUT_STEPS = 9;
 
-const KEY = 'sinuquest.v1';
+export const DEBUG = typeof location !== 'undefined' && new URLSearchParams(location.search).get('debug') === '1';
+const KEY = DEBUG ? 'sinuquest.debug.v1' : 'sinuquest.v1';
 const SKEY = 'sinuquest.settings.v1';
 
 function load<T>(key: string): T | null {
@@ -149,9 +162,12 @@ export function mergeProgress(saved: Partial<Progress>): Progress {
   p.s3Seen = Array.from({ length: 6 }, (_, i) => !!saved.s3Seen?.[i]);
   if (!Array.isArray(saved.exp) || saved.exp.length !== 7) p.exp = f.exp;
   p.report = { ...f.report, ...(saved.report ?? {}) };
-  /* V4 · migración: partidas anteriores sin expLog / s7 / rubricSelf conservan todo su progreso. */
-  p.expLog = Array.isArray(saved.expLog) ? saved.expLog : [];
-  p.s7 = { openedAt: saved.s7?.openedAt ?? null, levels: { ...(saved.s7?.levels ?? {}) } };
+  p.report.rubric = Array.from({ length: 4 }, (_, i) => { const v = saved.report?.rubric?.[i]; return v === 0 || v === 1 || v === 2 ? v : null; });
+  // V4: campos nuevos (partidas V1–V3 no los tienen)
+  p.s7 = mergeS7(saved.s7);
+  p.tracer = saved.tracer && typeof saved.tracer === 'object' ? { ...saved.tracer } : {};
+  p.s4Log = Array.isArray(saved.s4Log) ? saved.s4Log.slice(-40) : [];
+  p.schema = SCHEMA;
   // una partida V1 con progreso no vuelve a ver la introducción
   if (saved.introDone === undefined && (saved.started || Object.keys(saved.items ?? {}).length)) p.introDone = true;
   return p;
@@ -223,6 +239,16 @@ export function saveNow() {
 export function patchProgress(fn: (p: Progress) => Partial<Progress>) {
   setState((s) => ({ progress: { ...s.progress, ...fn(s.progress) } }));
 }
+/** V4 · actualiza SOLO el progreso de la estación 7 (no toca items, diagnóstico ni informe). */
+export function patchS7(fn: (s: S7Progress) => S7Progress) {
+  patchProgress((p) => ({ s7: fn(p.s7) }));
+}
+export function recordTracerAnswer(key: string, choice: number, correct: boolean) {
+  patchProgress((p) => (p.tracer[key] ? {} : { tracer: { ...p.tracer, [key]: { choice, correct, at: Date.now() } } }));
+}
+export function logS4(entry: S4LogEntry) {
+  patchProgress((p) => ({ s4Log: [...p.s4Log.filter((e) => e.ex !== entry.ex), entry].slice(-40) }));
+}
 export function resetProgress() {
   voice.clear();
   try {
@@ -252,8 +278,15 @@ export function clearMessage() {
 /** Paneles que no requieren el diagnóstico inicial (el propio diagnóstico y la ayuda de SINU-01). */
 const PRE_DIAG_OK = new Set(['s1_diag', 'drone']);
 export const diagnosticDone = (p: Progress) => isDone(p, 's1_diag');
+/** V4 · la Estación 7 opcional se abre al terminar el recorrido principal (seis estaciones). No bloquea nada del recorrido original. */
+export const s7Open = (p: Progress) => DEBUG || [0, 1, 2, 3, 4, 5].every((k) => stationComplete(p, k));
 /** ¿Puede abrirse este panel? Ninguna actividad de enseñanza se abre antes del diagnóstico inicial (3D y modo accesible). */
-export const canOpenPanel = (id: string, p: Progress) => PRE_DIAG_OK.has(id.split(':')[0]) || diagnosticDone(p);
+export const canOpenPanel = (id: string, p: Progress) => {
+  const base = id.split(':')[0];
+  if (DEBUG) return true;
+  if (base.startsWith('s7_')) return diagnosticDone(p) && s7Open(p);
+  return PRE_DIAG_OK.has(base) || diagnosticDone(p);
+};
 export function openPanel(id: string): boolean {
   const s = getState();
   if (!canOpenPanel(id, s.progress)) {
@@ -335,7 +368,7 @@ export const STATION_ITEMS: string[][] = [
   ['s5_c1', 's5_c2', 's5_c3', 's5_c4', 's5_c5'],
   ['s6_claim', 's6_explain', 's6_post', 's6_report'],
 ];
-export const stationComplete = (p: Progress, k: number) => STATION_ITEMS[k].every((id) => isDone(p, id));
+export const stationComplete = (p: Progress, k: number) => !!STATION_ITEMS[k] && STATION_ITEMS[k].every((id) => isDone(p, id));
 
 /** Desbloquea la siguiente estación cuando la actual se completa. */
 function afterProgress() {
@@ -459,9 +492,9 @@ export function computeReport(p: Progress): Report {
     { id: 'm8', name: 'Autonomía', earned: noHints, why: 'Completaste todo sin usar pistas.' },
   ];
   const status = complete ? 'Expedición completa' : doneCount > 0 ? 'Expedición en curso' : 'Aprendiz de campo';
-  const statusNote = complete
+  const statusNote = (DEBUG ? 'MODO DESARROLLADOR: resultados sin validez académica. ' : p.studiedBeforeDiag ? 'Se consultaron materiales antes del diagnóstico: no representa conocimientos previos independientes. ' : '') + (complete
     ? 'Estos indicadores describen lo que hiciste en esta sesión. No miden velocidad de conducción y no son una evaluación definitiva de tus capacidades.'
-    : 'Los indicadores se completan cuando termines las actividades y la verificación final.';
+    : 'Los indicadores se completan cuando termines las actividades y la verificación final.');
   return {
     doneCount, total: GRADED.length, complete, firstTry: { clean, done: closed.length }, challengeFirstTry, challengeDone, retries, hints,
     diag: { preDone: phaseDone(p, 'pre'), postDone: phaseDone(p, 'post'), preFirst: firstCount('pre'), postFirst: firstCount('post'), rows },

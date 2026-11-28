@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Kit, mats, mesh, shareGeo, disposeTree } from '../engine/kit';
-import { RIVER_HW, ST, ZONE_X, riverZ, trackLine, DECK } from './layout';
+import { RIVER_HW, ST_ALL as ST, ZONE_X, riverZ, trackLine, DECK } from './layout';
 import { terrainHeight } from './terrain';
 import type { QualityCfg } from '../core/config';
 

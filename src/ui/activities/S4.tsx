@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { DAYS, DAYS_SHORT, EXPERIMENTS, OFFICIAL_CM, SLIDER_MAX, SLIDER_MIN, SLIDER_STEP, computeStats, fmtM, intervalName, officialLevels, variations } from '../../data/riverData';
-import { closePanel, markDone, patchProgress, recordCheck, say, useStore } from '../../core/state';
+import { closePanel, logS4, markDone, patchProgress, recordCheck, say, useStore } from '../../core/state';
+import { TracerSim } from '../Tracer';
+import { dataPlan } from '../../data/tracer';
 import { audio } from '../../audio/audio';
 import { Btn, Choice, Feedback, Hints, Icon, LineGraph, Shell, StatsTable } from '../components';
 import { game } from '../../game/game';
@@ -21,8 +23,8 @@ export function LabPanel({ focus }: { focus: number | null }) {
   const levels = p.exp;
   const [sel, setSel] = useState<number | null>(null);
   const [pickPred, setPickPred] = useState<number | null>(null);
-  /* V4 · explicación de lo observado: se guarda en el registro del experimento (no se califica). */
-  const [note, setNote] = useState('');
+  const [expl, setExpl] = useState('');
+  const plan = useMemo(() => dataPlan(levels, 's4', 'Circuito experimental (datos simulados)'), [levels.join(',')]);
   const [fb, setFb] = useState<{ ok: boolean | null; text: string }>({ ok: null, text: 'Elige un experimento guiado o explora libremente. Gira las válvulas y los reguladores de los depósitos (en el panel o directamente en el escenario). Estos son datos EXPERIMENTALES: los oficiales no se modifican.' });
   const ex = sel !== null ? EXPERIMENTS[sel] : null;
   const predicted = ex ? p.expPred[ex.id] !== undefined : true;
@@ -61,13 +63,9 @@ export function LabPanel({ focus }: { focus: number | null }) {
     audio.sfx(ok ? 'ok' : 'err');
     const predOk = p.expPredOk[ex.id];
     const predText = ex.options[p.expPred[ex.id]];
+    logS4({ ex: ex.id, title: ex.title, pred: p.expPred[ex.id] ?? null, predText: predText ?? '(sin predicción)', predOk: predOk ?? null, values: [...levels], result: `${ok ? 'Condición cumplida' : 'Condición aún no cumplida'}. ${resultText(levels)}`, explanation: expl.trim(), at: Date.now() });
     if (ok) {
       markDone(ex.id);
-      /* V4 · registro del experimento: predicción, valores modificados, resultado y explicación del estudiante. */
-      patchProgress((pr) => ({
-        expLog: [...pr.expLog, { id: ex.id, t: Date.now(), predOk: predOk ?? null, values: [...levels], note: note.trim() }],
-      }));
-      setNote('');
       setFb({
         ok,
         text: `¡Lo lograste! ${predOk ? 'Tu predicción fue correcta.' : `Tu predicción («${predText}») no se sostuvo: lo que acabas de construir la contradice.`} Lo que mostró tu experimento — ${resultText(levels)} ${ex.explain}`,
@@ -106,6 +104,11 @@ export function LabPanel({ focus }: { focus: number | null }) {
           )}
         </div>
       )}
+      {ex && predicted && (
+        <label className="block text-sm">Explica con tus palabras qué observaste y por qué (se guarda en la bitácora; no se califica automáticamente)
+          <textarea value={expl} onChange={(e) => setExpl(e.target.value)} maxLength={400} rows={3} className="mt-1 w-full rounded-xl bg-[#071b1d] border-2 border-white/25 p-2 text-[16px] outline-none" placeholder="Predije… y observé… porque…" />
+        </label>
+      )}
       <div className="rounded-xl bg-black/20 p-3 space-y-2" aria-label="Válvulas y reguladores de nivel">
         <h3 className="font-bold">Válvulas y reguladores{locked && <span className="text-[#ff9a6a] font-normal text-sm"> · primero registra tu predicción</span>}</h3>
         <p className="text-xs text-[#F3EEE0]/75">Entrada abierta: +0,1 m cada ¼ de segundo. Desagüe abierto: −0,1 m. Con las dos abiertas se compensan. También puedes tocar las válvulas y los botones +/− en el escenario.</p>
@@ -134,30 +137,20 @@ export function LabPanel({ focus }: { focus: number | null }) {
         <p className="text-xs text-[#F3EEE0]/70">Línea punteada: datos oficiales de referencia (no modificables): {OFFICIAL_CM.map((v) => fmtM(v, { unit: false })).join(' · ')} m. Tramo de mayor cambio hoy: {intervalName(variations(levels).reduce((b, v, i, a) => (Math.abs(v) > Math.abs(a[b]) ? i : b), 0))}.</p>
         <StatsTable levels={levels} />
       </div>
-      {ex && (
-        <label className="block text-sm">
-          <span className="font-semibold">¿Qué observaste? (opcional, se guarda en el registro del experimento)</span>
-          <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={300} disabled={locked}
-            placeholder="Abrí la entrada del martes y el nivel subió hasta…" className="mt-1 w-full rounded-lg bg-[#071b1d] border-2 border-white/25 focus:border-[#50C8C3] p-2 outline-none" />
-        </label>
-      )}
+      <details className="rounded-lg bg-black/20 p-2 text-sm">
+        <summary className="cursor-pointer font-semibold min-h-[36px]">Trazador de funciones sobre tus datos experimentales (modo sin vehículo)</summary>
+        <div className="mt-2"><TracerSim plan={plan} /></div>
+      </details>
+      <details className="rounded-lg bg-black/20 p-2 text-sm" open={p.s4Log.length > 0}>
+        <summary className="cursor-pointer font-semibold min-h-[36px]">Bitácora del laboratorio ({p.s4Log.length}): predicciones, valores, resultados y explicaciones</summary>
+        {p.s4Log.length === 0 ? <p className="mt-1 text-[#F3EEE0]/75">Aún no hay registros: se guardan al comprobar cada experimento.</p> : (
+          <ul className="mt-1 space-y-1.5">{p.s4Log.map((e) => (
+            <li key={e.ex} className="rounded bg-black/25 p-1.5"><strong>{e.title}</strong><br />Predicción: «{e.predText}» {e.predOk === null ? '' : e.predOk ? '(coincidió)' : '(no coincidió)'}<br />Valores (m): {e.values.map((v) => fmtM(v, { unit: false })).join(' · ')}<br />Resultado: {e.result}<br />Tu explicación: {e.explanation || '(sin texto)'}</li>
+          ))}</ul>
+        )}
+      </details>
       {ex && <Btn kind="primary" disabled={locked} onClick={verify}>Comprobar experimento</Btn>}
       <Feedback ok={fb.ok} text={fb.text} />
-      {p.expLog.length > 0 && (
-        <details className="rounded-xl bg-black/25 p-3 text-sm">
-          <summary className="cursor-pointer font-semibold min-h-[32px]">Registro de experimentos ({p.expLog.length})</summary>
-          <ul className="mt-1 space-y-1">
-            {p.expLog.map((e, i) => (
-              <li key={i} className="border-b border-white/10 pb-1">
-                <strong>{EXPERIMENTS.find((x) => x.id === e.id)?.title ?? e.id}</strong> · {new Date(e.t).toLocaleTimeString('es-CO')} ·
-                predicción {e.predOk === null ? 'sin registrar' : e.predOk ? 'acertada' : 'contrastada (no coincidió)'} ·
-                valores: {e.values.map((v) => fmtM(v, { unit: false })).join(', ')} m
-                {e.note && <> · nota: «{e.note}»</>}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
       <div className="flex gap-2 flex-wrap">
         <Btn onClick={restore}>Restaurar datos originales</Btn>
         {game ? <Btn kind="ok" onClick={() => { closePanel(); game?.startLabRide(); }}><Icon name="play" /> Recorrer circuito modificado</Btn> : <p className="text-xs text-[#F3EEE0]/75">Modo accesible 2D: el recorrido en la vagoneta de pruebas requiere el modo 3D; aquí tienes la gráfica, la tabla y las variaciones que lo describen.</p>}

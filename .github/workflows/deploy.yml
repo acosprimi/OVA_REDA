@@ -20,11 +20,12 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
-      # V4 · comprobación de tipos y TODAS las suites de pruebas (matemáticas, mundo, juego,
-      # interfaz, funciones del trazador, estación 7, migración de partidas y accesibilidad)
-      - run: npm run typecheck
-      - run: npm test
-      - run: npx vite build --base=./
+      - name: Comprobación de tipos
+        run: npm run typecheck
+      - name: Pruebas (todas, incluidas las de la V4)
+        run: npm test
+      - name: Compilar (ruta relativa para GitHub Pages) y versionar la caché del service worker
+        run: npm run build -- --base=./
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

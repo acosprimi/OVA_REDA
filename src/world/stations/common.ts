@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { Kit, mats, mesh, disposeTree, labelSprite, damp, shareMat, shareGeo } from '../../engine/kit';
 import type { AABB } from '../../engine/collision';
 import type { QualityCfg } from '../../core/config';
-import { DECK, ST, STATION_NAMES } from '../layout';
+import { DECK, ST, STATION_NAMES, type StationDef } from '../layout';
 import { getState, isDone, stationComplete } from '../../core/state';
 import { lamp, markerGeo, pole } from '../props';
 import { terrainHeight } from '../terrain';
-import type { DataCircuit } from '../circuit';
+import type { DataCircuit, RideSource } from '../circuit';
+import type { TracerPlan } from '../../data/tracer';
 
 export interface Interactable {
   id: string;
@@ -23,7 +24,9 @@ export interface StationCtx {
   setMainReveal(points: boolean[]): void;
   sparks(pos: THREE.Vector3, color: number, n?: number): void;
   sfx(name: 'ok' | 'err' | 'click' | 'brake' | 'arm' | 'gate' | 'scan' | 'drone' | 'step' | 'board' | 'medal' | 'place'): void;
-  startRide(c: DataCircuit, cart: THREE.Object3D, from: THREE.Vector3): void;
+  startRide(c: RideSource, cart: THREE.Object3D, from: THREE.Vector3, plan?: () => TracerPlan): void;
+  /** V4 · viaje a otra estación (portal del Observatorio ↔ Centro de modelación) */
+  travel(k: number): void;
   droneMode(m: 'idle' | 'scan' | 'celebrate' | 'talk', secs?: number): void;
 }
 
@@ -48,8 +51,8 @@ export class StationBase {
   readonly st;
   disposed = false;
 
-  constructor(public index: number, public ctx: StationCtx) {
-    this.st = ST[index];
+  constructor(public index: number, public ctx: StationCtx, def?: StationDef, public title: string = STATION_NAMES[index]) {
+    this.st = def ?? ST[index];
     this.group.position.set(this.st.cx, this.st.y, this.st.cz);
     this.bounds = { minx: this.st.cx - DECK.x + 0.4, maxx: this.st.cx + DECK.x - 0.4, minz: this.st.cz + DECK.z0 + 0.2, maxz: this.st.cz + DECK.z1 - 0.8 };
     if (!pm) {
@@ -155,7 +158,7 @@ export class StationBase {
       const l = lamp(3.6);
       this.add(l, lx, DECK.z0 + 0.8, 0, 0);
     }
-    const sign = labelSprite(`${this.index + 1} · ${STATION_NAMES[this.index]}`, 9, undefined, 512, 96);
+    const sign = labelSprite(`${this.index + 1} · ${this.title}`, 9, undefined, 512, 96);
     sign.scale.set(9, (9 * 96) / 512, 1);
     this.add(sign, 0, DECK.z1 - 0.6, 6.4);
     // postes del rótulo

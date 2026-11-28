@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { Kit, mats, mesh, shareGeo, labelSprite } from '../../engine/kit';
-import { canOpenS7, getState, isDone, openPanel, say, setState, stationComplete } from '../../core/state';
+import { getState, isDone, openPanel, setState, stationComplete } from '../../core/state';
 import { RIVER_HW, ST, WAYPOINTS_A, WAYPOINTS_B, riverZ, STATION_NAMES } from '../layout';
 import { consoleDesk, crate, holoDisc, pole, table } from '../props';
 import { StationBase, type StationCtx } from './common';
+import { s7Open } from '../../core/state';
 
 /** Estación 6 · Observatorio del Sinú: plataforma elevada con cúpula, mapa holográfico y consolas de informe. */
 export function buildS6(ctx: StationCtx): StationBase {
@@ -57,27 +58,6 @@ export function buildS6(ctx: StationCtx): StationBase {
   s.add(post.group, 14, 18, 0, Math.PI);
   s.col(14, 18, 3.2, 1.2, 3);
   s.interact('post', 'Verificación final', 14, 15.8, 3.4, () => openPanel('s6_post'), 's6_post', 4);
-
-  /* V4 · Portal al Centro de modelación matemática (Estación 7, opcional y formativa):
-     disponible al terminar el recorrido principal; nunca lo bloquea ni modifica su evaluación. */
-  const portal = consoleDesk(3.4, 0xe8b763, true);
-  s.add(portal.group, -21, 15, 0, Math.PI);
-  s.col(-21, 15, 3.4, 1.2, 3);
-  const halo7 = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.06, 8, 28), mats.glowSoft(0xe8b763, 0.5));
-  halo7.position.set(-21, 3.1, 15);
-  s.group.add(halo7);
-  s.updaters.push((_d, t) => {
-    const open = canOpenS7(getState().progress);
-    halo7.rotation.z = t * (open ? 0.9 : 0.15);
-    (halo7.material as THREE.MeshBasicMaterial).opacity = open ? 0.55 + Math.sin(t * 3) * 0.2 : 0.16;
-  });
-  s.interact('s7portal', 'Centro de modelación matemática (Estación 7)', -21, 12.8, 2.6, () => {
-    if (!canOpenS7(getState().progress)) {
-      say('Este portal lleva al Centro de modelación matemática. Se abrirá cuando termines el recorrido principal y entregues tu informe: es una estación de profundización, no un requisito.', { topic: 's7', priority: 2, key: 's7-locked', cooldown: 30000 });
-      return;
-    }
-    openPanel('s7');
-  }, undefined, 2.6);
   s.updaters.push((_d, t) => {
     claim.mat.opacity = 0.65 + Math.sin(t * 2.4) * 0.08;
     rep.mat.opacity = 0.65 + Math.sin(t * 2.1 + 1) * 0.08;
@@ -108,6 +88,13 @@ export function buildS6(ctx: StationCtx): StationBase {
   });
   s.group.add(mapG);
   s.interact('map', 'Mapa holográfico de la expedición', 0, 5.6, 3.2, () => setState((st) => ({ screen: 'map', prevMode: st.mode, mode: 'interacting' })), undefined, 2.6);
+
+  // V4 · portal opcional al Centro de modelación (solo se activa al completar el recorrido principal)
+  const portal = holoDisc(1.6, 0xb48cff);
+  s.add(portal.group, 21, 20);
+  portal.group.visible = false;
+  s.interact('portal7', 'Portal al Centro de modelación (estación 7 opcional)', 21, 20, 3.2, () => ctx.travel(6), undefined, 2.4);
+  s.updaters.push((_d, t) => { portal.group.visible = s7Open(getState().progress); portal.ring.rotation.y = -t; });
 
   // Faro de finalización
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 1.4, 60, 14, 1, true).translate(0, 30, 0), mats.glowSoft(0x50c8c3, 0.22));

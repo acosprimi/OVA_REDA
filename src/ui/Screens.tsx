@@ -3,9 +3,11 @@ import { VoiceStatus } from './Voice';
 import { useEffect, useState, type ReactNode } from 'react';
 import { DAYS, OFFICIAL_CM, REFERENCES, SIM_NOTICE, fmtM } from '../data/riverData';
 import {
-  JOURNAL, STATION_ITEMS, canOpenPanel, canOpenS7, closeScreen, computeReport, getState, isDone, openPanel, openScreen, setState, stationComplete, updateSettings, useStore, GRADED, resetProgress, clearScreens, saveNow, say,
+  DEBUG, patchProgress, diagnosticDone, JOURNAL, STATION_ITEMS, canOpenPanel, closeScreen, s7Open, computeReport, getState, isDone, openPanel, openScreen, setState, stationComplete, updateSettings, useStore, GRADED, resetProgress, clearScreens, saveNow, say,
 } from '../core/state';
-import { STATION_NAMES } from '../world/layout';
+import { STATION_NAMES, stationName } from '../world/layout';
+import { LEVELS7, S7_REQUIRES, levelDone, s7Summary } from '../data/station7';
+import { closure } from '../data/pedagogy';
 import { audio } from '../audio/audio';
 import { game } from '../game/game';
 import { resolveQuality } from '../core/config';
@@ -34,6 +36,35 @@ export function ScreenShell({ title, children, onClose, wide = false }: { title:
 }
 
 /* ------------------------------------- Pantalla de inicio ------------------------------------- */
+function Landscape({ animate }: { animate: boolean }) {
+  return (
+    <svg className="absolute inset-0 w-full h-full" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="t-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#0b2f36" /><stop offset=".5" stopColor="#2d7f80" /><stop offset=".82" stopColor="#e9c88a" /><stop offset="1" stopColor="#f0a85e" /></linearGradient>
+        <linearGradient id="t-water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2a8f91" /><stop offset="1" stopColor="#0f4a52" /></linearGradient>
+        <radialGradient id="t-sun" cx=".5" cy=".5" r=".5"><stop offset="0" stopColor="#fff2c4" /><stop offset="1" stopColor="#fff2c4" stopOpacity="0" /></radialGradient>
+      </defs>
+      <rect width="1600" height="900" fill="url(#t-sky)" />
+      <circle cx="1130" cy="520" r="240" fill="url(#t-sun)" />
+      <circle cx="1130" cy="520" r="62" fill="#fff0bd" />
+      <g fill="#0f3d44" opacity=".55" className={animate ? 'sq-drift' : ''}><ellipse cx="300" cy="190" rx="170" ry="26" /><ellipse cx="520" cy="215" rx="110" ry="18" /><ellipse cx="1280" cy="150" rx="150" ry="22" /></g>
+      <path d="M0 580 Q220 500 480 560 T980 540 T1600 590 V900H0Z" fill="#1d5a45" />
+      <path d="M0 640 Q300 570 640 640 T1280 620 T1600 650 V900H0Z" fill="#2f7a4f" />
+      {/* instalación científica: cúpula y torre de monitoreo */}
+      <g transform="translate(1010 600)"><path d="M-70 0 A70 70 0 0 1 70 0Z" fill="#e9e3d0" /><rect x="-70" y="0" width="140" height="26" fill="#cfc7ae" /><path d="M-42 -16 A42 42 0 0 1 42 -16" stroke="#50C8C3" strokeWidth="5" fill="none" /><rect x="96" y="-110" width="9" height="136" fill="#0f3d44" /><circle cx="100" cy="-116" r="9" fill="#E8B763" /><path d="M60 -40 L120 -40" stroke="#0f3d44" strokeWidth="4" /></g>
+      <path d="M-40 760 C300 690 520 830 860 770 S1400 700 1660 760 L1660 900 L-40 900Z" fill="url(#t-water)" />
+      <g stroke="#bff0ea" strokeWidth="3" fill="none" opacity=".55" className={animate ? 'sq-ripple' : ''}><path d="M120 800 q40 -14 80 0 t80 0" /><path d="M520 840 q40 -14 80 0 t80 0" /><path d="M980 810 q40 -14 80 0 t80 0" /><path d="M1280 850 q40 -14 80 0 t80 0" /></g>
+      {/* gráfica luminosa: la ruta de los datos */}
+      <polyline points="60,705 250,650 440,690 630,610 820,640 1010,570 1200,600 1400,520" stroke="#E8B763" strokeWidth="5" fill="none" strokeLinejoin="round" strokeLinecap="round" opacity=".9" />
+      {[[60, 705], [250, 650], [440, 690], [630, 610], [820, 640], [1010, 570], [1200, 600], [1400, 520]].map(([x, y]) => <circle key={x} cx={x} cy={y} r="8" fill="#122D30" stroke="#E8B763" strokeWidth="4" />)}
+      {[[140, 640, 1.1], [1470, 650, 1], [1550, 690, .8]].map(([x, y, k]) => (
+        <g key={x} transform={`translate(${x} ${y}) scale(${k})`} fill="#0b2a2d"><rect x="-5" y="-180" width="10" height="180" /><path d="M0 -180 q-80 -30 -126 28 q70 -36 126 -6 q56 -40 126 -18 q-44 -58 -126 -4z" /><path d="M0 -176 q-30 -60 -96 -64 q54 10 96 54 q30 -64 98 -70 q-60 14 -98 80z" /></g>
+      ))}
+    </svg>
+  );
+}
+
+
 export function Menu({ onStart }: { onStart: (fresh: boolean) => void }) {
   const hasSave = useStore((s) => s.hasSave);
   const webgl = useStore((s) => s.webgl);
@@ -41,43 +72,22 @@ export function Menu({ onStart }: { onStart: (fresh: boolean) => void }) {
   const [confirm, setConfirm] = useState(false);
   return (
     <div className="absolute inset-0 z-30 overflow-y-auto bg-[#122D30] text-[#F3EEE0]">
-      <svg className="absolute inset-0 w-full h-full" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-        <defs>
-          <linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#0f3a46" /><stop offset=".55" stopColor="#4aa3a3" /><stop offset=".85" stopColor="#f2c984" /><stop offset="1" stopColor="#f3a95d" /></linearGradient>
-          <linearGradient id="rv" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#1d7a7e" /><stop offset=".5" stopColor="#50C8C3" /><stop offset="1" stopColor="#1d7a7e" /></linearGradient>
-        </defs>
-        <rect width="1600" height="900" fill="url(#sk)" />
-        <circle cx="1180" cy="520" r="90" fill="#ffe4a8" opacity=".95" />
-        <circle cx="1180" cy="520" r="170" fill="#ffe4a8" opacity=".18" />
-        <path d="M0 560 Q300 470 600 540 T1200 520 T1600 560 V900 H0Z" fill="#2f5a3a" />
-        <path d="M0 640 Q400 560 800 640 T1600 620 V900 H0Z" fill="#537B46" />
-        <path d="M-50 700 C300 640 500 800 850 740 S1400 650 1700 720 L1700 800 C1400 740 1150 840 850 830 S300 760 -50 800Z" fill="url(#rv)" opacity=".95" />
-        <path d="M0 780 Q500 700 900 760 T1600 740 V900 H0Z" fill="#122D30" />
-        <g stroke="#E8B763" strokeWidth="5" fill="none"><path d="M-20 700 Q400 600 800 650 T1620 560" /><path d="M-20 722 Q400 622 800 672 T1620 582" opacity=".6" /></g>
-        {[160, 330, 1330, 1470].map((x, i) => (
-          <g key={x} transform={`translate(${x} ${650 - (i % 2) * 20})`} fill="#0e2a2d"><rect x="-5" y="-150" width="10" height="150" /><path d="M0 -150 q-70 -30 -110 20 q60 -30 110 -5 q50 -35 110 -15 q-40 -50 -110 0z" /></g>
-        ))}
-      </svg>
-      <div className="relative min-h-full flex flex-col items-center justify-center px-4 py-8 text-center gap-5">
-        <p className="tracking-[0.4em] text-[#50C8C3] text-xs sm:text-sm uppercase">Expedición de monitoreo · Montería, Córdoba</p>
-        <h1 className="text-5xl sm:text-7xl md:text-8xl font-black tracking-tight text-[#F3EEE0] drop-shadow-[0_4px_20px_rgba(0,0,0,.6)]">SINÚ <span className="text-[#E8B763]">QUEST</span></h1>
-        <p className="text-xl sm:text-2xl font-semibold text-[#F3EEE0]">La ruta de los datos</p>
-        <p className="max-w-xl text-[#F3EEE0]/90 text-base sm:text-lg">Aprendiendo a interpretar los niveles del río Sinú. Construye, recorre y transforma gráficas de líneas en un circuito ferroviario 3D.</p>
-        <p className="max-w-xl text-sm text-[#7ff3ee]">SINU-01 te acompaña con voz (si tu dispositivo tiene una voz en español) y con subtítulos siempre.</p>
-        <div className="flex flex-col gap-3 w-full max-w-xs mt-2">
-          {hasSave && webgl && <Btn kind="primary" className="!py-3 text-lg" onClick={() => onStart(false)} autoFocus>Continuar expedición</Btn>}
-          {webgl && <Btn kind={hasSave ? 'ghost' : 'primary'} className="!py-3 text-lg" onClick={() => (hasSave ? setConfirm(true) : onStart(true))} autoFocus={!hasSave}>Nueva expedición</Btn>}
-          <Btn kind={webgl ? 'ghost' : 'primary'} onClick={() => { clearScreens(); setState({ screen: 'hub' }); }}>Modo accesible 2D (sin conducir ni caminar)</Btn>
-          <div className="grid grid-cols-2 gap-3"><Btn onClick={() => openScreen('settings')}><Icon name="gear" /> Ajustes</Btn><Btn onClick={() => openScreen('credits')}>Créditos</Btn></div>
-        </div>
-        {!webgl && <p className="max-w-md text-[#ff9a6a]">Tu dispositivo no puede ejecutar gráficos 3D (WebGL). Usa el modo accesible 2D: contiene todas las actividades matemáticas.</p>}
-        <div className="text-sm text-[#F3EEE0]/85 flex items-center gap-2 flex-wrap justify-center">
-          <span>Calidad gráfica:</span>
-          {(['auto', 'high', 'light'] as const).map((k) => (
-            <button key={k} type="button" aria-pressed={q === k} onClick={() => updateSettings({ quality: k })} className={`min-h-[36px] px-3 rounded-full border ${q === k ? 'border-[#E8B763] bg-[#E8B763]/25' : 'border-white/30'}`}>{k === 'auto' ? 'Automática' : k === 'high' ? 'Alta' : 'Ligera'}</button>
-          ))}
-        </div>
-        <p className="text-xs text-[#F3EEE0]/70 max-w-lg">{SIM_NOTICE} La infraestructura científica y ferroviaria del juego es ficticia. En celulares se recomienda orientación horizontal para conducir; las actividades funcionan también en vertical.</p>
+      <Landscape animate={false} />
+      <div className="absolute inset-0 bg-gradient-to-r from-[#071b1d]/95 via-[#071b1d]/70 to-transparent" />
+      <div className="relative min-h-full flex flex-col justify-center items-start px-6 sm:px-16 py-10 gap-5">
+        <div><p className="uppercase tracking-[.25em] text-xs text-[#b7d3c3]">Expedición científica</p><h1 className="text-5xl sm:text-7xl font-black tracking-tight">SINÚ <span className="text-[#E8B763]">QUEST</span></h1><p className="text-xl text-[#d0e4da]">La ruta de los datos</p></div>
+        <nav className="flex flex-col gap-2 w-full max-w-xs" aria-label="Menú principal">
+          {webgl && <Btn kind="primary" className="!py-3" onClick={() => hasSave ? setConfirm(true) : onStart(true)}>Iniciar expedición</Btn>}
+          {hasSave && webgl && <Btn onClick={() => onStart(false)}>Continuar partida</Btn>}
+          <Btn onClick={() => openScreen('contents')}>Contenidos</Btn>
+          <Btn onClick={() => openScreen('settings')}>Configuración</Btn>
+          <Btn onClick={() => openScreen('credits')}>Créditos</Btn>
+          <Btn onClick={() => { clearScreens(); setState({ screen: 'hub' }); }}>Modo accesible 2D</Btn>
+          <FullscreenButton />
+        </nav>
+        <div className="flex flex-wrap gap-2 text-xs"><span>Calidad:</span>{(['auto','high','light'] as const).map(k => <button key={k} type="button" aria-pressed={q===k} onClick={()=>updateSettings({quality:k})} className={`px-3 py-2 rounded border ${q===k?'border-[#E8B763]':'border-white/30'}`}>{k==='auto'?'Auto':k==='high'?'Alta':'Ligera'}</button>)}</div>
+        <p className="text-xs text-[#c7d9cd]">Matemáticas · grado 10° · v4.1.0 {DEBUG ? '· MODO DESARROLLADOR' : ''}</p>
+        {!DEBUG && <a className="text-xs underline opacity-60" href="?debug=1">Pruebas locales</a>}
       </div>
       {confirm && (
         <div className="absolute inset-0 grid place-items-center bg-black/70 z-50 p-4" role="alertdialog" aria-label="Confirmar nueva expedición">
@@ -117,6 +127,8 @@ export function PauseMenu() {
         <Btn className="w-full" onClick={() => openScreen('help')}>Controles y ayuda</Btn>
         <Btn className="w-full" onClick={() => openScreen('settings')}><Icon name="gear" /> Ajustes</Btn>
         <Btn className="w-full" onClick={() => openScreen('credits')}>Créditos</Btn>
+        <FullscreenButton />
+        {DEBUG && <Btn onClick={() => openScreen('debug')}>Herramientas de prueba</Btn>}
         <Btn kind="danger" className="w-full" onClick={() => { saveNow(); audio.setDrive(0, false); game?.engine.stop(); setState({ mode: 'menu', screen: null, panel: null }); }}>Guardar y salir al menú</Btn>
         <p className="text-xs text-center text-[#F3EEE0]/70">El progreso se guarda automáticamente.</p>
       </div>
@@ -230,6 +242,14 @@ export function ExpeditionMap() {
         <div className="rounded-xl bg-black/25 p-3"><strong>Progreso general</strong><div className="text-2xl font-black text-[#50C8C3] tabular-nums">{Math.round((reqDone / req.length) * 100)}%</div><span>{reqDone} de {req.length} actividades</span></div>
         <div className="rounded-xl bg-black/25 p-3"><strong>Actividades completadas</strong><div className="text-2xl font-black text-[#7ee08a] tabular-nums">{rep.doneCount}/{rep.total}</div><span>{rep.firstTry.clean} sin error previo</span></div>
       </div>
+      {s7Open(p) && (
+        <div className="rounded-lg border border-[#b48cff]/60 bg-[#b48cff]/10 px-3 py-2 flex flex-wrap items-center gap-3">
+          <Icon name="unlock" />
+          <div className="flex-1 min-w-[10rem]"><strong>Estación 7 (opcional) · Centro de modelación matemática</strong><div className="text-sm text-[#F3EEE0]/75">Profundización formativa: no cambia tu evaluación. {s7Summary(p.s7).levelsDone}/5 desafíos completados.</div></div>
+          {!hub && game && <Btn onClick={() => { game?.travelPortal(6); setState({ screen: null, mode: 'walking' }); clearScreens(); }}>Ir al centro en 3D</Btn>}
+          {hub && <Btn onClick={() => setState({ screen: 'hub' })}>Ver desafíos</Btn>}
+        </div>
+      )}
       <ul className="space-y-2">
         {STATION_NAMES.map((n, i) => {
           const done = stationComplete(p, i);
@@ -290,10 +310,10 @@ export function Credits() {
 export function Help() {
   const p = useStore((s) => s.progress);
   const k = useStore((s) => s.station);
-  const pend = STATION_ITEMS[k].filter((id) => !isDone(p, id)).length;
+  const pend = (STATION_ITEMS[k] ?? []).filter((id) => !isDone(p, id)).length;
   return (
     <ScreenShell title="SINU-01 · Ayuda y controles">
-      <p>Estación actual: <strong>{STATION_NAMES[k]}</strong>. Actividades pendientes aquí: <strong>{pend}</strong>. Busca los marcadores flotantes (octaedro ámbar = pendiente, anillo verde = completado).</p>
+      <p>Estación actual: <strong>{stationName(k)}</strong>. Actividades pendientes aquí: <strong>{pend}</strong>. Busca los marcadores flotantes (octaedro ámbar = pendiente, anillo verde = completado).</p>
       <div className="grid sm:grid-cols-2 gap-3 text-sm">
         <div className="rounded-xl bg-black/25 p-3"><h3 className="font-bold text-[#E8B763]">Teclado y ratón</h3><ul className="space-y-1"><li><kbd>WASD</kbd>/flechas moverse · <kbd>Shift</kbd> correr</li><li><kbd>R</kbd> mostrar el camino · <kbd>J</kbd> diario</li><li>Ratón: mantén pulsado y arrastra para orientar la cámara (doble clic: mirar sin pulsar; Esc libera el puntero)</li><li><kbd>E</kbd> interactuar · <kbd>F</kbd> subir/bajar · <kbd>C</kbd> cámara</li><li>Conducir: <kbd>W</kbd> acelera, <kbd>S</kbd> frena y retrocede al detenerse</li><li><kbd>Esc</kbd> pausa · <kbd>H</kbd> ayuda</li></ul></div>
         <div className="rounded-xl bg-black/25 p-3"><h3 className="font-bold text-[#E8B763]">Pantalla táctil</h3><ul className="space-y-1"><li>Joystick: moverse · botón Correr</li><li>Deslizar sobre la escena: cámara</li><li>Botones: Interactuar, Subir/Bajar, Cámara, Pausa</li><li>Conducción: Acelerar / Frenar / Automático</li></ul></div>
@@ -312,6 +332,7 @@ const HUB: { k: number; items: { id: string; label: string; item: string }[] }[]
   { k: 3, items: [{ id: 's4_lab', label: 'Laboratorio y experimentos', item: 's4_e5' }] },
   { k: 4, items: [1, 2, 3, 4, 5].map((n) => ({ id: `s5_c${n}`, label: `Desafío ${n}`, item: `s5_c${n}` })) },
   { k: 5, items: [{ id: 's6_claim', label: 'Argumentación', item: 's6_claim' }, { id: 's6_explain', label: 'Informe argumentado', item: 's6_explain' }, { id: 's6_post', label: 'Verificación final', item: 's6_post' }, { id: 's6_report', label: 'Informe final', item: 's6_report' }] },
+  { k: 6, items: LEVELS7.map((l) => ({ id: `s7_${l.id}`, label: `Desafío ${l.n} · ${l.title}`, item: `s7_${l.id}` })) },
 ];
 export function Hub() {
   const p = useStore((s) => s.progress);
@@ -328,34 +349,40 @@ export function Hub() {
         </header>
         <p className="text-sm">Actividades completadas: <strong>{rep.doneCount}/{rep.total}</strong> · cerradas sin error previo: <strong>{rep.firstTry.clean}/{rep.firstTry.done}</strong></p>
         {HUB.map(({ k, items }) => {
-          const unlocked = k <= p.unlocked;
+          const unlocked = k === 6 ? s7Open(p) : k <= p.unlocked;
+          const itemDone = (it: { id: string; item: string }) => (k === 6 ? levelDone(p.s7, it.id.slice(3) as never) : isDone(p, it.item));
           return (
             <section key={k} className={`rounded-2xl border p-4 ${unlocked ? 'border-[#50C8C3]/50 bg-white/5' : 'border-white/10 bg-white/5 opacity-60'}`}>
-              <h2 className="text-lg font-bold flex items-center gap-2"><Icon name={stationComplete(p, k) ? 'check' : unlocked ? 'unlock' : 'lock'} /> Estación {k + 1} · {STATION_NAMES[k]}</h2>
-              {!unlocked && <p className="text-sm">Bloqueada: completa la estación anterior.</p>}
+              <h2 className="text-lg font-bold flex items-center gap-2"><Icon name={stationComplete(p, k) ? 'check' : unlocked ? 'unlock' : 'lock'} /> Estación {k + 1}{k === 6 ? ' (opcional)' : ''} · {stationName(k)}</h2>
+              {!unlocked && <p className="text-sm">{k === 6 ? S7_REQUIRES : 'Bloqueada: completa la estación anterior.'}</p>}
+              {k === 6 && unlocked && <p className="text-sm text-[#F3EEE0]/80">Cada desafío sigue el ciclo Predecir → Observar → Explicar → Aplicar. Los resultados son formativos e independientes de tu evaluación.</p>}
               <div className="mt-2 flex flex-wrap gap-2">
                 {items.map((it) => (
-                  <Btn key={it.id} disabled={!unlocked || !canOpenPanel(it.id, p)} title={canOpenPanel(it.id, p) ? undefined : 'Completa primero el diagnóstico inicial'} kind={isDone(p, it.item) ? 'ok' : 'ghost'} onClick={() => openPanel(it.id)}>{isDone(p, it.item) ? '✓ ' : ''}{it.label}</Btn>
+                  <Btn key={it.id} disabled={!unlocked || !canOpenPanel(it.id, p)} title={canOpenPanel(it.id, p) ? (k < 6 && isDone(p, it.item) ? closure(p.items[it.item]).label : undefined) : (k === 6 ? S7_REQUIRES : 'Completa primero el diagnóstico inicial')} kind={itemDone(it) ? 'ok' : 'ghost'} onClick={() => openPanel(it.id)}>{itemDone(it) ? (k < 6 && closure(p.items[it.item]).kind !== 'primer-intento' ? '✓↻ ' : '✓ ') : ''}{it.label}</Btn>
                 ))}
               </div>
             </section>
           );
         })}
-        {/* V4 · Estación 7 (opcional y formativa): disponible tras el recorrido principal, también en 2D accesible */}
-        <section className={`rounded-2xl border p-4 ${canOpenS7(p) ? 'border-[#E8B763]/70 bg-[#E8B763]/10' : 'border-white/10 bg-white/5 opacity-60'}`}>
-          <h2 className="text-lg font-bold flex items-center gap-2"><Icon name={canOpenS7(p) ? 'unlock' : 'lock'} /> Estación 7 · Centro de modelación matemática</h2>
-          <p className="text-sm mt-1">
-            {canOpenS7(p)
-              ? 'Profundización opcional: funciones constantes, lineales, por tramos, cuadráticas y modelación con errores. Progreso formativo independiente.'
-              : 'Disponible cuando termines el recorrido principal (informe entregado). Es opcional: no bloquea ni modifica tu evaluación.'}
-          </p>
-          <div className="mt-2 flex flex-wrap gap-2 items-center">
-            <Btn kind={canOpenS7(p) ? 'primary' : 'ghost'} disabled={!canOpenS7(p)} onClick={() => openPanel('s7')}>Abrir Centro de modelación</Btn>
-            {canOpenS7(p) && <span className="text-xs text-[#F3EEE0]/75">Avance: {[0, 1, 2, 3, 4].map((i) => `${i + 1}: ${(p.s7.levels[['n1', 'n2', 'n3', 'n4', 'n5'][i]]?.done ?? []).length}`).join(' · ')}</span>}
-          </div>
-        </section>
+        <p className="text-xs text-[#F3EEE0]/80">✓ = completada al primer intento y sin ayuda · ✓↻ = completada tras reintentos o con pistas (también avanzas, pero no es lo mismo).</p>
         <p className="text-xs text-[#F3EEE0]/70">Datos: {DAYS.map((d, i) => `${d} ${fmtM(OFFICIAL_CM[i])}`).join(' · ')}. {SIM_NOTICE}</p>
       </div>
     </div>
   );
 }
+
+export function FullscreenButton() {
+  const [active, setActive] = useState(false);
+  const [note, setNote] = useState('');
+  useEffect(() => { const sync = () => setActive(!!document.fullscreenElement); sync(); document.addEventListener('fullscreenchange', sync); return () => document.removeEventListener('fullscreenchange', sync); }, []);
+  return <div><Btn className="w-full" onClick={async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen(); else setNote('Este navegador no admite pantalla completa. Puedes instalar el OVA desde el menú del navegador.'); } catch { setNote('Pantalla completa no disponible. Prueba instalar el OVA.'); } }}>{active ? 'Salir de pantalla completa' : 'Pantalla completa'}</Btn>{note && <p role="status" className="text-xs mt-1">{note}</p>}</div>;
+}
+const STUDY = [
+ ['Base Sinú','Identifica registros, unidades y tendencias.'], ['Taller de coordenadas','Relaciona cada día con una altura.'], ['Circuito de variaciones','Compara intervalos: tasa media = cambio de altura / tiempo.'], ['Laboratorio hidrológico','Predice, modifica y contrasta los resultados.'], ['Sector de calibración','Aplica las variaciones para resolver problemas.'], ['Observatorio','Argumenta con datos y reconoce sus límites.'], ['Centro de modelación','Compara funciones constantes, afines y cuadráticas.']
+];
+export function Contents() {
+  const record = () => { if (!diagnosticDone(getState().progress)) patchProgress(() => ({ studiedBeforeDiag: true })); };
+  return <ScreenShell title="Contenidos" wide><p>Interpreta registros simulados del Sinú, relaciona tablas y gráficas, calcula tasas y compara modelos matemáticos.</p><p className="text-sm opacity-80">{SIM_NOTICE}</p><div className="divide-y divide-white/15">{STUDY.map(([name, desc], i) => <details key={name} className="py-3" onToggle={e => { if (e.currentTarget.open) record(); }}><summary className="cursor-pointer font-semibold">{i+1}. {name}</summary><p className="mt-2">{desc}</p></details>)}</div><h3 className="text-lg font-semibold">Laboratorio de refuerzo</h3><p className="text-sm">Recursos opcionales con conexión. Las actividades internas funcionan sin ellos.</p><div className="grid gap-2">{[['PhET · Pendiente e intersección','https://phet.colorado.edu/es/simulations/graphing-slope-intercept'],['PhET · Funciones cuadráticas','https://phet.colorado.edu/es/simulations/graphing-quadratics'],['GeoGebra · Calculadora gráfica','https://www.geogebra.org/graphing'],['Educaplay · Actividades','https://es.educaplay.com/'],['H5P · Tipos de actividades','https://h5p.org/content-types-and-applications']].map(([name,url])=><a key={url} className="underline text-[#9fe8e4]" href={url} target="_blank" rel="noopener noreferrer" onClick={record}>{name}</a>)}</div></ScreenShell>;
+}
+const DEBUG_PANELS = [['s1_diag','s1_sensor','s1_ruler','s1_records','s1_terminal'],['s2_console'],['s3_scanner','s3_rates'],['s4_lab'],['s5_c1','s5_c2','s5_c3','s5_c4','s5_c5'],['s6_claim','s6_explain','s6_post','s6_report'],['s7_l1','s7_l2','s7_l3','s7_l4','s7_l5']];
+export function DebugScreen() { if (!DEBUG) return null; return <ScreenShell title="Pruebas locales · sin validez académica"><p className="text-sm">Partida aislada. Selecciona una estación o instrumento.</p>{DEBUG_PANELS.map((ids,k)=><div key={k} className="border-b border-white/15 pb-2"><Btn onClick={()=>{ clearScreens(); game?.travelTo(k); }}>{stationName(k)}</Btn><div className="flex flex-wrap gap-1 mt-1">{ids.map(id=><Btn key={id} onClick={()=>{ clearScreens(); game?.travelTo(k,true); openPanel(id); }}>{id}</Btn>)}</div></div>)}</ScreenShell>; }

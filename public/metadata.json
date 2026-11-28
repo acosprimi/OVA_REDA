@@ -3,9 +3,9 @@
   "identificador": "sinu-quest-la-ruta-de-los-datos",
   "titulo": "Sinú Quest: La ruta de los datos",
   "titulo_objeto": "Aprendiendo a interpretar los niveles del río Sinú",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "idioma": "es-CO",
-  "descripcion": "Objeto Virtual de Aprendizaje en forma de videojuego web 3D. El estudiante construye, recorre, analiza, transforma y argumenta con gráficas de líneas a partir de siete registros SIMULADOS del nivel de un río. V4 añade: vagoneta trazadora de funciones (la conducción real dibuja la gráfica con tabla progresiva, intervalos, marcas A/B, tasas medias, predicciones y recorrido automático por días) y la Estación 7 opcional, un Centro de modelación matemática con cinco desafíos progresivos (función constante, lineal/afín, representación por tramos, cuadrática y modelación con errores y mínimos cuadrados) bajo el ciclo Predecir → Observar → Explicar → Aplicar, con ayuda escalonada de SINU-01 y rúbrica de argumentación (4 criterios × niveles 0/1/2). Incluye asistente SINU-01 con voz y subtítulos, diagnóstico inicial, verificación final equivalente y evidencia revisable por el docente.",
+  "descripcion": "Objeto Virtual de Aprendizaje en forma de videojuego web 3D. El estudiante construye, recorre, analiza, transforma y argumenta con gráficas de líneas a partir de siete registros SIMULADOS del nivel de un río. Incluye asistente SINU-01 con voz y subtítulos, diagnóstico inicial, verificación final equivalente y evidencia revisable por el docente. V4: la vagoneta se convierte en un trazador de funciones durante la conducción real (estaciones 3 y 4) y se añade la estación 7 opcional «Centro de modelación matemática» (funciones constante, lineal, por tramos, cuadrática y modelación crítica).",
   "aviso_datos": "Los datos son simulados con fines educativos y no representan mediciones reales del río Sinú. La infraestructura científica y ferroviaria es ficticia.",
   "autoria": {
     "autor": "Acosprimi Polo Romero",
@@ -21,29 +21,69 @@
     "nivel": "Educación media, grado décimo",
     "edad": "15 a 17 años",
     "duracion_estimada_min": "25-35",
-    "necesidades_cognitivas": ["interpretar representaciones gráficas", "reconocer variaciones", "comparar cantidades", "argumentar conclusiones respaldadas por datos"]
+    "necesidades_cognitivas": [
+      "interpretar representaciones gráficas",
+      "reconocer variaciones",
+      "comparar cantidades",
+      "argumentar conclusiones respaldadas por datos"
+    ]
   },
   "objetivos_de_aprendizaje": [
     "Ubicar e interpretar pares (día, nivel) en un plano con ejes y unidades.",
     "Comparar cantidades y calcular diferencias, variaciones, rango y variación neta.",
     "Reconocer máximos, mínimos, aumentos, disminuciones e intervalos sin variación.",
     "Diferenciar variación total de tasa media de variación.",
-    "Interpretar la tendencia de una gráfica de líneas y argumentar con datos.",
-    "Construir y modificar funciones constantes, lineales y cuadráticas relacionando parámetros, fórmula, tabla, gráfica y riel (Estación 7).",
-    "Distinguir tasa media de variación (intervalo) de pendiente instantánea (punto), y datos de interpolaciones, modelos y extrapolaciones.",
-    "Evaluar modelos por sus errores (error absoluto medio) reconociendo los límites de los datos simulados."
+    "Interpretar la tendencia de una gráfica de líneas y argumentar con datos."
   ],
   "tipo_interactividad": "activa",
-  "tipo_recurso": ["videojuego educativo", "simulación", "ejercicio interactivo", "evaluación formativa"],
-  "palabras_clave": ["gráficas de líneas", "variación", "tasa media de variación", "tendencia", "rango", "pensamiento aleatorio", "sistemas de datos", "OVA", "videojuego educativo", "Córdoba", "río Sinú"],
+  "tipo_recurso": [
+    "videojuego educativo",
+    "simulación",
+    "ejercicio interactivo",
+    "evaluación formativa"
+  ],
+  "palabras_clave": [
+    "gráficas de líneas",
+    "variación",
+    "tasa media de variación",
+    "tendencia",
+    "rango",
+    "pensamiento aleatorio",
+    "sistemas de datos",
+    "OVA",
+    "videojuego educativo",
+    "Córdoba",
+    "río Sinú"
+  ],
   "evaluacion": {
     "enfoque": "formativo",
-    "diagnostico_inicial": "4 retos (comparar depósitos, ubicar un registro, identificar un intervalo, elegir conclusión respaldada). Se registra la primera respuesta antes de explicar; no se califica.",
-    "verificacion_final": "4 retos equivalentes con otra serie simulada para comparar el punto de partida con el desempeño final.",
-    "indicadores": ["resultado del diagnóstico", "precisión al primer intento", "actividades completadas", "reintentos", "uso de pistas", "desempeño en la verificación final", "aspectos por reforzar", "resultados formativos de la Estación 7 (independientes: no modifican la comparación inicial/final)", "rúbrica de argumentación diligenciada por el estudiante o el docente (0/1/2 por criterio)"],
-    "limites": "Indicadores calculados de acciones reales de una sesión breve; no constituyen una evaluación definitiva de capacidades. La explicación escrita no se califica automáticamente: se entrega como evidencia al docente."
+    "diagnostico_inicial": "5 retos (comparar depósitos, ubicar un registro, identificar un intervalo, elegir conclusión respaldada, calcular tasas de variación). Se registra la primera respuesta antes de explicar; no se califica.",
+    "verificacion_final": "5 retos equivalentes con otra serie simulada para comparar el punto de partida con el desempeño final.",
+    "indicadores": [
+      "resultado del diagnóstico",
+      "precisión al primer intento",
+      "actividades completadas",
+      "reintentos",
+      "uso de pistas",
+      "desempeño en la verificación final",
+      "aspectos por reforzar"
+    ],
+    "limites": "Indicadores calculados de acciones reales de una sesión breve; no constituyen una evaluación definitiva de capacidades. La explicación escrita no se califica automáticamente: se entrega como evidencia al docente.",
+    "estacion_7": "Resultados formativos independientes en progress.s7; no modifican la comparación diagnóstica inicial/final ni las medallas."
   },
-  "accesibilidad": ["modo accesible 2D sin conducir ni caminar", "subtítulos para toda la narración", "narración por voz opcional con volumen independiente", "texto grande", "movimiento reducido", "navegación por teclado", "alternativas textuales de las gráficas", "controles táctiles", "viewport sin bloqueo de zoom"],
+  "accesibilidad": [
+    "modo accesible 2D sin conducir ni caminar",
+    "subtítulos para toda la narración",
+    "narración por voz opcional con volumen independiente",
+    "texto grande",
+    "movimiento reducido",
+    "navegación por teclado",
+    "alternativas textuales de las gráficas",
+    "controles táctiles",
+    "viewport sin bloqueo de zoom",
+    "estación 7 y trazador disponibles en el modo accesible 2D (tablas, texto, deslizadores y botones con etiqueta)",
+    "trazador sin vehículo con teclado y controles táctiles"
+  ],
   "requisitos_tecnicos": {
     "navegador": "Navegador moderno con WebGL (modo 3D); sin WebGL se usa el modo accesible 2D",
     "voz": "Opcional: voces del sistema mediante Web Speech API (SpeechSynthesis). Si no hay voz en español, se usan subtítulos.",
@@ -70,5 +110,17 @@
       "url": "https://www.mineducacion.gov.co/1759/articles-340021_recurso_1.pdf",
       "verificacion": "La URL devuelve un PDF del sitio oficial del MEN; su contenido y el DBA concreto de grado décimo NO se verificaron automáticamente. Confirmar manualmente antes de citar un DBA específico."
     }
+  ],
+  "funcionalidades_v4": [
+    "Vagoneta trazadora de funciones integrada en la conducción: traza progresiva sincronizada con la posición horizontal real, coordenadas, tabla progresiva, intervalos crecientes/decrecientes/constantes, tasas medias y marcadores A/B.",
+    "Distinción explícita entre distancia física recorrida (m), velocidad (km/h) y tiempo matemático (días).",
+    "Puntos de control con predicciones y desafíos; avance por días y recorrido automático opcional.",
+    "Estación 7 opcional (formativa e independiente de la evaluación original) con cinco desafíos: constante, lineal h(x)=0,30x+2,00, por tramos (siete registros simulados), cuadrática h(x)=−0,10x²+0,60x+2,00 y modelación con error absoluto medio y mínimos cuadrados.",
+    "Ciclo Predecir → Observar → Explicar → Aplicar en cada desafío; reguladores a, b, c con mandos 3D.",
+    "SINU-01 como mediador: ayuda escalonada (preguntas, concepto, ejemplo guiado distinto) adaptada a las dificultades observadas.",
+    "Rúbrica de cuatro criterios (0, 1, 2) para revisión docente o autoevaluación; sin calificación automática de texto libre.",
+    "Bitácora del laboratorio (estación 4) y distinción entre actividades completadas y completadas al primer intento sin ayuda.",
+    "Rieles diferenciados: decorativos, de datos (ámbar) y de modelos (violeta).",
+    "Service worker con red primero para navegación, respaldo sin conexión y caché versionada por compilación."
   ]
 }

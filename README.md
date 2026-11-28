@@ -4,13 +4,6 @@
 
 > **Los datos son simulados con fines educativos y no representan mediciones reales del río Sinú.** La infraestructura científica y ferroviaria del juego es ficticia.
 
-## Novedades de la V4
-- **Vagoneta trazadora de funciones**: en la conducción real (tramo de datos del circuito y circuito experimental de la Estación 4) la vagoneta actúa como un lápiz que dibuja la gráfica. Panel matemático en el HUD con punto actual (día, altura), distancia física y velocidad diferenciadas del tiempo matemático, gráfica 2D interactiva con trazado progresivo, tabla que se completa por días, intervalos crecientes/decrecientes/constantes, marcas A/B con tasa media, puntos de control con predicciones, avance por días y recorrido automático opcional. La altura se toma de los nodos del riel (escala uniforme), nunca de la inclinación física de la vagoneta.
-- **Estación 7 · Centro de modelación matemática** (opcional, tras el recorrido principal, formativa e independiente de la evaluación): cámara 3D futurista inspirada en Córdoba con cinco desafíos progresivos — función constante; lineal/afín (h(x) = 0,30x + 2,00 y desafíos inversos); representación por tramos con los siete registros simulados (interpolación ≠ registro); cuadrática (h(x) = −0,10x² + 0,60x + 2,00: vértice (3; 2,90), simetría, concavidad, extremos en el dominio, tasa media ≠ pendiente instantánea); modelación crítica (superposición datos/modelos, mínimos cuadrados calculados por código, errores por día y MAE, descripción/interpolación/extrapolación, límites de los datos).
-- **Ciclo pedagógico** Predecir → Observar → Explicar → Aplicar en cada desafío: la predicción se registra antes de mostrar resultados y se permite fallar; la ayuda de SINU-01 es escalonada (pregunta → pista conceptual → ejemplo con otros números) y nunca revela la respuesta en el primer intento.
-- **Rúbrica de argumentación**: 4 criterios (exactitud, pertinencia de la evidencia, coherencia, límites) × niveles 0/1/2, para autoevaluación y revisión docente; la app no puntúa el texto libre.
-- **Técnica**: módulo matemático independiente (`src/data/functions.ts`), service worker network-first con versionado automático de caché por hash de compilación, registro del SW solo en producción, `npm test`/`npm run typecheck`, Estación 7 y trazador disponibles también en el modo accesible 2D. Detalles en `CAMBIOS_V4.md`.
-
 ## Novedades de la V2
 
 Detalle completo, con pruebas y limitaciones reales, en [`CAMBIOS_V2.md`](CAMBIOS_V2.md).
@@ -19,12 +12,25 @@ Detalle completo, con pruebas y limitaciones reales, en [`CAMBIOS_V2.md`](CAMBIO
 * **Voz de SINU-01** (Web Speech API, español latinoamericano si el dispositivo lo ofrece) con subtítulos sincronizados, cola con prioridades, volumen independiente, repetir/omitir y alternativa textual completa. Sin voces instaladas funciona con subtítulos.
 * **Rutas luminosas** (A* sobre cuadrícula de navegación) que rodean obstáculos, con distancia por el camino, recálculo y botón «Camino» (tecla R). En conducción se guían por los rieles y una baliza.
 * **Introducción cinematográfica** y **tutorial por acciones reales** (caminar, mirar, cámara, ruta, instrumento, diario, vagoneta, acelerar/frenar).
-* **Diagnóstico inicial** (4 retos manipulables, sin nota) y **verificación final equivalente**; asistencia adaptativa local por reglas.
+* **Diagnóstico inicial** (5 retos manipulables, sin nota) y **verificación final equivalente**; asistencia adaptativa local por reglas.
 * **Evaluación** que separa diagnóstico, precisión al primer intento, completadas, reintentos, pistas y verificación final; sin porcentajes predeterminados ni rangos.
 * **Informe argumentado** (evidencias + texto propio + autoevaluación + exportación para el docente; sin calificación automática del texto).
 * **Autoverificación matemática** (`src/data/selfcheck.ts`) y datos derivados (`src/data/assessment.ts`).
 
 Nuevas pruebas: `npx tsx tests/v2.test.ts` (motor, voz, rutas, tutorial, evaluación, persistencia) y `npx tsx tests/ui.test.tsx` (interfaz con jsdom).
+
+## Novedades de la V4
+
+- **Vagoneta trazadora de funciones** integrada en la conducción real (estaciones 3 y 4): la vagoneta es un lápiz que dibuja la gráfica mientras recorre el riel. El **día** sale de la posición horizontal real del vehículo (`dayFromWorldX`), no de la velocidad ni de la distancia por el riel. Panel compacto con coordenadas, tabla progresiva, tramos ▲/▼/＝, tasas medias, marcadores A/B, puntos de control con predicciones, «avanzar un día» y recorrido automático (`src/ui/Tracer.tsx`, `src/data/tracer.ts`).
+- **Estación 7 opcional · Centro de modelación matemática** (`src/world/stations/s7.ts`, `src/ui/activities/S7.tsx`, `src/data/station7.ts`): cinco desafíos (constante, lineal, por tramos, cuadrática, modelación crítica) con el ciclo *Predecir → Observar → Explicar → Aplicar*. Se abre al completar las seis estaciones y su progreso (`progress.s7`) es formativo e independiente de la evaluación original.
+- **SINU-01 mediador** (`src/core/mediator.ts`): ayuda escalonada y adaptada; el ejemplo guiado solo aparece tras un intento.
+- **Rúbrica de cuatro criterios** (0 · 1 · 2) en el informe argumentado y en el nivel 5; nunca se calcula a partir del texto.
+- **Mejoras pedagógicas** en estaciones 1–6: etiquetas de tipo de actividad (diagnóstico, enseñanza, práctica, aplicación, evaluación), bitácora del laboratorio y distinción «completada» ≠ «primer intento sin ayuda» (`src/data/pedagogy.ts`).
+- **Infraestructura**: service worker con red primero y caché versionada por compilación, registro solo en producción, CI que ejecuta todas las pruebas. Detalle en `CAMBIOS_V4.md`.
+
+### Módulo matemático (`src/data/functions.ts`)
+
+Funciones `h(x) = a·x² + b·x + c` con x en días y h en metros. Los registros originales siguen en centímetros enteros (`riverData.ts`); aquí se convierten a metros solo para calcular y se redondea únicamente al presentar (`fmt2`). Incluye evaluación directa, tasas medias (`meanRateQ`), pendiente instantánea (`slopeAt`, distinta de la tasa media), vértice y simetría, extremos e intervalos de monotonía en el dominio, errores por día (EAM, RMSE), ajustes por mínimos cuadrados calculados por código (`fitLinearLS`, `fitQuadraticLS`) y su verificación por ecuaciones normales (`normalEquationResidual`). Escala del riel: 9 unidades por día y 6 por metro (la misma que el circuito de datos); la maqueta de la estación 7 se reescala de forma uniforme (`fitScale`) y nunca recorta la curva. Tipos de riel: **decorativo** (vía principal), **de datos** (ámbar) y **de modelo** (violeta).
 
 ## Idea central
 Las gráficas de líneas se convierten en recorridos 3D: el estudiante **construye** la gráfica (brazos robóticos ensamblan el circuito), la **recorre** con una vagoneta, la **analiza** (variaciones, tasa media), la **transforma** (depósitos de agua que modifican el circuito) y la **argumenta**.
@@ -59,42 +65,36 @@ Requiere Node.js 20+.
 ```bash
 npm ci              # instala dependencias (three, react, tailwind...)
 npm run dev         # desarrollo en http://localhost:5173
-npm run build       # genera dist/index.html (archivo único con todo incluido)
+npm run build       # genera dist/index.html (archivo único) y versiona la caché del service worker (postbuild)
+npm run typecheck   # tsc --noEmit
+npm test            # todas las pruebas (V1–V4)
+npm run check       # tipos + pruebas
 npm run preview     # sirve dist/ en http://localhost:4173
 ```
 **Importante:** la aplicación debe abrirse mediante un servidor HTTP (`npm run preview`, `npx serve dist`, GitHub Pages, etc.). No se garantiza que funcione abriendo `index.html` con doble clic (`file://`): el almacenamiento local y el service worker dependen del origen.
 
 ### Funcionamiento sin conexión
-No hay CDNs ni recursos remotos: three.js, React y los estilos se empaquetan en `dist/index.html`; modelos, texturas y sonidos de efectos se **generan por código** (la voz usa las voces del dispositivo; sin ellas hay subtítulos). Tras la primera visita sobre HTTPS o `localhost`, el *service worker* (`public/sw.js`) guarda la aplicación y funciona offline (instalable como PWA). **V4**: la navegación usa estrategia *network-first* con respaldo offline y **versionado automático por compilación** (cada `index.html` se cachea bajo su hash SHA-256; las cachés de compilaciones anteriores se purgan). El SW solo se registra en compilaciones de producción: en `npm run dev` no interfiere con HMR. LocalStorage no se ve afectado. Compatible con Vercel (`vercel.json`) y GitHub Pages. Alternativa: copiar la carpeta `dist/` a un equipo y servirla con cualquier servidor estático local.
+No hay CDNs ni recursos remotos: three.js, React y los estilos se empaquetan en `dist/index.html`; modelos, texturas y sonidos de efectos se **generan por código** (la voz usa las voces del dispositivo; sin ellas hay subtítulos). Tras la primera visita sobre HTTPS o `localhost`, el *service worker* (`public/sw.js`) guarda la aplicación y funciona offline (instalable como PWA). Alternativa: copiar la carpeta `dist/` a un equipo y servirla con cualquier servidor estático local.
 
 ### Publicación en GitHub Pages
-El flujo `.github/workflows/deploy.yml` ejecuta la comprobación de tipos (`npm run typecheck`) y **todas** las pruebas (`npm test`) y compila con `npx vite build --base=./` (rutas relativas, válido bajo `usuario.github.io/repositorio/`). En el repositorio: *Settings → Pages → Source: GitHub Actions*.
+El flujo `.github/workflows/deploy.yml` ejecuta las pruebas y compila con `npx vite build --base=./` (rutas relativas, válido bajo `usuario.github.io/repositorio/`). En el repositorio: *Settings → Pages → Source: GitHub Actions*.
 
 ## Pruebas
 ```bash
-npm test                        # ejecuta TODAS las suites (recomendado)
-npm run typecheck               # comprobación de tipos (tsc --noEmit)
-npm run check                   # typecheck + pruebas
-
-npx tsx tests/math.test.ts      # cálculos y experimentos
-npx tsx tests/world.test.ts     # construcción/animación/liberación del grafo 3D, brazos, guardado, evaluación
-npx tsx tests/game.test.ts      # simulación de partida: caminar, colisiones, interacción, conducción, bloqueos
-npx tsx tests/v2.test.ts        # V2: voz, rutas A*, intro, tutorial, diagnóstico, evaluación, persistencia, autoverificación matemática
-npx tsx tests/ui.test.tsx       # V2: paneles y HUD con jsdom
-npx tsx tests/v3.test.ts        # V3: evidencia, tasa media, puerta del diagnóstico, rutas validadas, válvulas, escáner, persistencia, informe
-npx tsx tests/functions.test.ts # V4: funciones constantes/lineales/cuadráticas, tasas, vértice, simetría, a=0, extremos en el dominio, mínimos cuadrados, errores, formato
-npx tsx tests/v4.test.ts        # V4: sincronización del trazador, inmutabilidad de datos, estación 7 independiente, migración de partidas, modo accesible
+npx tsx tests/math.test.ts    # cálculos y experimentos
+npx tsx tests/world.test.ts   # construcción/animación/liberación del grafo 3D, brazos, guardado, evaluación
+npx tsx tests/game.test.ts    # simulación de partida: caminar, colisiones, interacción, conducción, bloqueos
+npx tsx tests/functions.test.ts # V4: funciones, tasas, vértices, simetría, a=0, extremos, errores, mínimos cuadrados
+npx tsx tests/tracer.test.ts    # V4: trazador, sincronización con la vagoneta real, recorrido automático, riel inmutable
+npx tsx tests/station7.test.tsx # V4: progreso independiente, migración de partidas, ciclo de desafíos, ayuda escalonada, modo accesible
+npx tsx tests/v2.test.ts      # V2: voz, rutas A*, intro, tutorial, diagnóstico, evaluación, persistencia, autoverificación matemática
+npx tsx tests/ui.test.tsx     # V2: paneles y HUD con jsdom
+npx tsx tests/v3.test.ts      # V3: evidencia, tasa media, puerta del diagnóstico, rutas validadas, válvulas, escáner, persistencia, informe
 ```
 Ver `INFORME.md` para el detalle de lo probado y lo no probado.
 
 ## Arquitectura (`src/`)
 - `data/riverData.ts` – datos y cálculos matemáticos (única fuente) y experimentos.
-- `data/functions.ts` – **V4**: módulo matemático independiente (evaluación directa, tasas medias, vértice/simetría, extremos en dominio, tramos, mínimos cuadrados, errores/MAE, formato solo para presentación).
-- `data/modeling.ts` – **V4**: desafíos y comprobadores de la Estación 7 (rangos seguros, ajustes de referencia, comparación de modelos).
-- `core/tracer.ts` – **V4**: núcleo puro del trazador de la vagoneta (días/alturas desde la posición real, tabla progresiva, intervalos, marcas A/B, predicciones); `world/tracerVisual.ts` dibuja el trazo en 3D.
-- `core/tutor.ts` + `ui/TutorHelp.tsx` – **V4**: ayuda escalonada de SINU-01 (pregunta → pista → ejemplo con otros números).
-- `world/station7Scene.ts` + `ui/station7/` – **V4**: cámara de modelación 3D (rieles diferenciados: gris decorativo, cian datos, ámbar modelo) y panel con los cinco niveles y el ciclo Predecir→Observar→Explicar→Aplicar.
-- `ui/Rubric.tsx` – **V4**: rúbrica de argumentación (4 criterios × 0/1/2) integrada en la mesa de informe y en la evidencia descargable.
 - `core/` – estado (máquina de modos: menu, loading, driving, walking, interacting, paused, results), persistencia (LocalStorage), evaluación/informe, configuración gráfica.
 - `engine/` – motor (renderer, bucle, resolución adaptable, pausa por visibilidad), entradas, cámaras, colisiones, kit de geometrías procedurales.
 - `world/` – terreno, río (shader), cielo, vía (`track.ts`), circuito de datos (`circuit.ts`), modelos (personaje, vagoneta, dron), vegetación y fauna, props y `stations/s1…s6.ts`.
@@ -122,3 +122,6 @@ Metadatos educativos: [`public/metadata.json`](public/metadata.json).
 Autor: Acosprimi Polo Romero · Universidad de Córdoba · Licenciatura en Informática · Curso: Inteligencia Artificial Aplicada a la Educación · Docente: Ing. MsC. Víctor Castro Pérez.
 
 Referencias curriculares (ver `metadata.json`): MEN (2006) *Estándares Básicos de Competencias en Lenguaje, Matemáticas, Ciencias y Ciudadanas* — URL oficial comprobada; MEN (2016) *Derechos Básicos de Aprendizaje de Matemáticas, v2* — URL oficial que devuelve un PDF, pero el DBA concreto de grado décimo **no se verificó automáticamente** y debe confirmarse antes de citarlo.
+
+### Recuperación V4.1
+Consulta `CAMBIOS_V4.1.md` para conocer las correcciones y limitaciones. La portada incluye Contenidos y pantalla completa. Para pruebas locales abre la URL con `?debug=1`, inicia una expedición y usa DEV · pruebas; el progreso de prueba queda aislado del académico.

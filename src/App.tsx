@@ -3,7 +3,7 @@ import { clearScreens, getState, patchProgress, resetProgress, setState, updateS
 import { Game, setGame, game } from './game/game';
 import { audio } from './audio/audio';
 import { resolveQuality } from './core/config';
-import { Credits, ExpeditionMap, Help, Hub, Journal, Loading, Menu, PauseMenu, Settings } from './ui/Screens';
+import { Credits, Contents, DebugScreen, ExpeditionMap, Help, Hub, Journal, Loading, Menu, PauseMenu, Settings } from './ui/Screens';
 import { Hud } from './ui/Hud';
 import { TouchControls } from './ui/Touch';
 import { DronePanel, RecordsPanel, RulerPanel, SensorPanel, TerminalPanel } from './ui/activities/S1';
@@ -14,7 +14,8 @@ import { C1, C2, C3, C4, C5 } from './ui/activities/S5';
 import { ClaimPanel, ReportPanel } from './ui/activities/S6';
 import { DiagPanel } from './ui/activities/Diag';
 import { ExplainPanel } from './ui/activities/S6x';
-import { Station7Panel } from './ui/station7/Station7';
+import { S7Panel } from './ui/activities/S7';
+import type { LevelId } from './data/station7';
 import { voice } from './audio/voice';
 import { syncVoice } from './core/state';
 import { SubtitleBar } from './ui/Voice';
@@ -50,7 +51,7 @@ function PanelHost({ id }: { id: string }) {
     case 's6_explain': return <ExplainPanel />;
     case 's6_claim': return <ClaimPanel />;
     case 's6_report': return <ReportPanel />;
-    case 's7': return <Station7Panel />;
+    case 's7_l1': case 's7_l2': case 's7_l3': case 's7_l4': case 's7_l5': return <S7Panel key={base} level={base.slice(3) as LevelId} />;
     default: return null;
   }
 }
@@ -66,13 +67,15 @@ export default function App() {
   useEffect(() => {
     setState({ webgl: hasWebGL() });
     syncVoice();
-    if (!localStorage.getItem('sinuquest.settings.v1')) updateSettings({ reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
-    /* V4 · el service worker solo se registra en compilaciones de producción (import.meta.env.PROD):
-       en desarrollo no interfiere con HMR ni sirve caché obsoleta. */
-    if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('sw.js').catch(() => undefined);
-      });
+    try { if (!localStorage.getItem('sinuquest.settings.v1')) updateSettings({ reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches }); } catch { /* almacenamiento no disponible */ }
+    // V4 · el service worker solo se registra en producción (HTTPS/localhost); en desarrollo se elimina para no servir copias viejas.
+    if ('serviceWorker' in navigator) {
+      if (import.meta.env.PROD && location.protocol.startsWith('http')) {
+        navigator.serviceWorker.register('sw.js').then((r) => r.update()).catch(() => undefined);
+      } else {
+        void navigator.serviceWorker.getRegistrations().then((rs) => rs.filter((r) => r.active?.scriptURL === new URL('sw.js', location.href).href || r.waiting?.scriptURL === new URL('sw.js', location.href).href || r.installing?.scriptURL === new URL('sw.js', location.href).href).forEach((r) => void r.unregister())).catch(() => undefined);
+        void (typeof caches !== 'undefined' ? caches.keys().then((ks) => ks.filter((k) => (/^sinuquest-(?:[a-f0-9]{12}|dev|v[1-4](?:\.\d+)*|core-v[1-4](?:\.\d+)*|app-(?:[a-f0-9]+|fallback))$/).test(k)).forEach((k) => void caches.delete(k))) : Promise.resolve()).catch(() => undefined);
+      }
     }
     return () => {
       game?.destroy();
@@ -92,7 +95,7 @@ export default function App() {
     voice.unlock();
     audio.setVolumes(settings.music, settings.ambience, settings.sfx);
     clearScreens();
-    if (fresh) resetProgress();
+    if (fresh) { const studied = getState().progress.studiedBeforeDiag; resetProgress(); if (studied) patchProgress(() => ({ studiedBeforeDiag: true })); }
     else patchProgress(() => ({ started: true }));
     try {
       if (!game) {
@@ -127,6 +130,8 @@ export default function App() {
       {panel && <PanelHost id={panel} />}
       {panel && <SubtitleBar bottom="0.75rem" />}
       {screen === 'settings' && <Settings />}
+      {screen === 'contents' && <Contents />}
+      {screen === 'debug' && <DebugScreen />}
       {screen === 'journal' && <Journal />}
       {screen === 'map' && <ExpeditionMap />}
       {screen === 'credits' && <Credits />}

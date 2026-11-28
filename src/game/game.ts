@@ -5,17 +5,19 @@ import { CameraRig } from '../engine/cameraRig';
 import { Collision } from '../engine/collision';
 import { angleDiff, damp, disposeTree, smooth } from '../engine/kit';
 import { QUALITY, resolveQuality, type QualityCfg } from '../core/config';
-import { getFocus } from '../core/mech';
+import { getFocus, getMech, setMech } from '../core/mech';
+import { setS7 } from '../core/s7ctl';
 import { audio } from '../audio/audio';
 import {
-  getState, setState, subscribe, patchProgress, say, stationComplete, isDone, saveNow, STATION_ITEMS, closePanel, closeScreen, openScreen, TUT_STEPS,
+  getState, setState, subscribe, patchProgress, say, stationComplete, isDone, saveNow, STATION_ITEMS, closePanel, closeScreen, openScreen, TUT_STEPS, s7Open,
 } from '../core/state';
-import { CIRCUIT, ST, STATION_NAMES, ZONE_X } from '../world/layout';
+import { CIRCUIT, ST, ST_ALL, STATION_NAMES, ZONE_X, stDef } from '../world/layout';
 import { buildRiver, buildSky, buildTerrain, terrainHeight, type RiverBuild, type TerrainBuild } from '../world/terrain';
 import { buildMainTrack, buildTrackVisual, Track, type MainTrack } from '../world/track';
 import { buildZoneScenery, type Fauna } from '../world/vegetation';
 import { buildCharacter, buildCart, buildDrone, type Cart, type Character, type Drone } from '../world/models';
-import { DataCircuit } from '../world/circuit';
+import { DataCircuit, type RideSource } from '../world/circuit';
+import { ARRIVE, buildCheckpoints, dataPlan, dayFromLocalX, dayFromWorldX, pendingCheckpoint, type TracerPlan } from '../data/tracer';
 import { Ambient, Sparks } from '../world/fx';
 import { OFFICIAL_CM } from '../data/riverData';
 import type { StationBase, StationCtx } from '../world/stations/common';
@@ -25,15 +27,15 @@ import { buildS3 } from '../world/stations/s3';
 import { buildS4 } from '../world/stations/s4';
 import { buildS5 } from '../world/stations/s5';
 import { buildS6 } from '../world/stations/s6';
+import { buildS7 } from '../world/stations/s7';
 import { pushHud } from './hud';
 import { voice, getVoiceSnapshot } from '../audio/voice';
-import { beginTracer, endTracer, getTracer, pushTracer, resetTracerTrace, defaultCheckpoints } from '../core/tracer';
-import { TracerVisual } from '../world/tracerVisual';
 import { NavGrid, pathLength, pointAhead, projectOnPath, type P2 } from '../engine/nav';
 import { RouteVisual } from '../world/route';
 import { STATION_INTRO, TUTORIAL, WELCOME_BACK } from '../core/narration';
 
-const BUILDERS = [buildS1, buildS2, buildS3, buildS4, buildS5, buildS6];
+const EMPTY_FAUNA = (): Fauna => ({ group: new THREE.Group(), update() {}, dispose() {} }) as unknown as Fauna;
+const BUILDERS = [buildS1, buildS2, buildS3, buildS4, buildS5, buildS6, buildS7];
 
 interface Drv {
   track: Track;
@@ -50,8 +52,10 @@ interface Drv {
   ride: boolean;
   auto: boolean;
   autoBrakeFlag: boolean;
-  /** V4 · destino del recorrido automático por días (s); null = hasta el final del tramo. */
-  autoTarget: number | null;
+  /** V4 · meta de posición (longitud de arco) del trazador: «avanzar un día» o recorrido automático */
+  goalS: number | null;
+  /** V4 · posición s de cada día entero (solo circuitos de pruebas) */
+  dayS: number[] | null;
 }
 
 
@@ -69,9 +73,6 @@ export class Game {
   sky!: THREE.Mesh;
   mt!: MainTrack;
   mainCircuit!: DataCircuit;
-  /** V4 · trazador matemático: la vagoneta dibuja la gráfica al recorrer los rieles. */
-  tracerVis!: TracerVisual;
-  private rideMap: { lead: number; inner: number; y0: number; k: number } | null = null;
   ch!: Character;
   cart!: Cart;
   drone!: Drone;
@@ -82,6 +83,9 @@ export class Game {
   heading = 0;
   main!: Drv;
   ride: Drv | null = null;
+  rideInfo: { src: RideSource } | null = null;
+  private trAuto = false;
+  private lastDay: number | null = null;
   rideParent: THREE.Object3D | null = null;
   private zoneTimer = 0;
   private droneUntil = 0;
@@ -150,8 +154,6 @@ export class Game {
     this.mainCircuit = new DataCircuit({ levels: [...OFFICIAL_CM], postDepth: 6, labels: 'day' });
     this.mainCircuit.group.position.set(CIRCUIT.x0, CIRCUIT.yBase, CIRCUIT.z);
     sc.add(this.mainCircuit.group);
-    this.tracerVis = new TracerVisual();
-    sc.add(this.tracerVis.group);
     this.applyMainReveal(true);
     await set(62, 'Construyendo investigador, vagoneta y dron');
     this.ch = buildCharacter();
@@ -170,9 +172,10 @@ export class Game {
     this.main.maxS = this.mt.stops[0];
     this.ctx = this.makeCtx();
     await set(80, 'Cargando la primera zona');
-    const k = getState().progress.station;
-    this.main.s = this.mt.stops[k];
-    this.syncZones(ST[k].cx, true);
+    const k0 = getState().progress.station;
+    const k = k0 === 6 && !s7Open(getState().progress) ? 5 : k0;
+    this.main.s = this.mt.stops[Math.min(k, 5)];
+    this.syncZones(stDef(k).cx, true);
     await set(94, 'Preparando controles');
     this.engine.updaters.push((dt, t) => this.update(dt, t));
     this.unsub = subscribe(() => this.onStore());
@@ -185,7 +188,7 @@ export class Game {
   }
 
   private makeDrv(track: Track, obj: THREE.Object3D, scale: number, ride: boolean): Drv {
-    return { track, s: 0, v: 0, minS: 0, maxS: track.length, obj, scale, vmax: ride ? 7 : 16, roll: 0, prevYaw: 0, yaw: 0, ride, auto: false, autoBrakeFlag: false, autoTarget: null };
+    return { track, s: 0, v: 0, minS: 0, maxS: track.length, obj, scale, vmax: ride ? 7 : 16, roll: 0, prevYaw: 0, yaw: 0, ride, auto: false, autoBrakeFlag: false, goalS: null, dayS: null };
   }
 
   private makeCtx(): StationCtx {
@@ -198,8 +201,9 @@ export class Game {
       },
       sparks: (p, c, n) => this.sparks.burst(p, c, n),
       sfx: (n) => audio.sfx(n),
-      startRide: (c, cart, from) => this.startRide(c, cart, from),
+      startRide: (c, cart, from, plan) => this.startRide(c, cart, from, plan),
       droneMode: (m, s = 2) => this.droneMode(m, s),
+      travel: (k) => this.travelPortal(k),
     };
   }
 
@@ -262,16 +266,18 @@ export class Game {
 
   syncZones(x: number, force = false) {
     let changed = false;
-    ST.forEach((st, i) => {
+    ST_ALL.forEach((st, i) => {
       const d = Math.abs(x - st.cx);
       const has = this.zones.has(i);
-      if (!has && (d < 190 || force && d < 190)) {
+      // V4 · la estación 7 solo se carga cuando está disponible (recorrido principal completo)
+      const allowed = i < 6 || s7Open(getState().progress);
+      if (!has && allowed && d < 190) {
         const station = BUILDERS[i](this.ctx);
-        const scenery = buildZoneScenery(i, this.q);
+        const scenery = i < 6 ? buildZoneScenery(i, this.q) : EMPTY_FAUNA();
         this.engine.scene.add(station.group, scenery.group);
         this.zones.set(i, { st: station, sc: scenery });
         changed = true;
-      } else if (has && d > 240) {
+      } else if (has && (d > 240 || !allowed)) {
         const z = this.zones.get(i)!;
         z.sc.dispose();
         z.st.dispose();
@@ -357,7 +363,7 @@ export class Game {
   /** Coloca al jugador según el progreso guardado e inicia la expedición. */
   begin(fresh: boolean) {
     const p = getState().progress;
-    const k = Math.min(p.station, 5);
+    const k = p.station === 6 && s7Open(p) ? 6 : Math.min(p.station, 5);
     if (fresh) {
       this.lastDone = new Set();
       this.lastComplete = Array(6).fill(false);
@@ -372,12 +378,10 @@ export class Game {
       this.lastComplete = Array.from({ length: 6 }, (_, i) => stationComplete(p, i));
     }
     this.ride = null;
-    this.rideMap = null;
+    this.rideInfo = null;
+    this.trAuto = false;
     this.boardAnim = null;
     this.input.clearFlags();
-    endTracer();
-    resetTracerTrace();
-    this.tracerVis?.clearTrace();
     if (fresh) this.intro.clear();
     this.resetNav();
     voice.clear();
@@ -395,10 +399,10 @@ export class Game {
   }
 
   travelTo(k: number, silent = false) {
-    const st = ST[k];
+    const st = stDef(k);
     this.endRideInternal();
     this.syncZones(st.cx, true);
-    this.main.s = this.mt.stops[k];
+    this.main.s = this.mt.stops[Math.min(k, 5)];
     this.main.v = 0;
     this.pos.set(st.cx, st.y, st.cz + 6);
     this.heading = 0;
@@ -464,6 +468,10 @@ export class Game {
     const s = getState();
     const k = s.station;
     const p = s.progress;
+    if (k === 6) {
+      say('La vagoneta principal quedó en el Observatorio. Aquí usa la vagoneta trazadora de la mesa de modelación; para volver, entra al portal violeta.', { topic: 's7', key: 's7-nocart', cooldown: 8000 });
+      return;
+    }
     if (!(k === 5 || stationComplete(p, k))) {
       audio.sfx('err');
       const left = STATION_ITEMS[k].filter((id) => !isDone(p, id)).length;
@@ -502,28 +510,15 @@ export class Game {
   }
 
   /* ------------------------------ Circuito experimental (Est. 4) ------------------------------ */
-  private startRide(c: DataCircuit, cart: THREE.Object3D, _from: THREE.Vector3) {
-    const track = c.toTrack(7);
-    const d = this.makeDrv(track, cart, 0.35, true);
-    /* V4 · trazador en el circuito experimental: mapeo s → (día, metros) a partir del riel real del modelo. */
-    const lead = 7;
-    const inner = Math.max(1, track.length - 2 * lead);
-    const gw = c.group.getWorldPosition(new THREE.Vector3());
-    const gs = c.group.getWorldScale(new THREE.Vector3());
-    this.rideMap = { lead, inner, y0: gw.y, k: gs.y * CIRCUIT.yScale };
-    const rm = this.rideMap;
-    this.tracerVis.configure(
-      (day, out) => {
-        track.at(rm.lead + (day / 6) * rm.inner, out);
-        out.y += 0.15;
-        out.z += 0.9;
-        return out;
-      },
-      defaultCheckpoints(),
-      0.4,
-      0.45,
-    );
-    beginTracer('experimental', getState().progress.exp.map((cm) => cm / 100));
+  private startRide(c: RideSource, cart: THREE.Object3D, _from: THREE.Vector3, planFn?: () => TracerPlan) {
+    const rb = c.toRide(7);
+    const d = this.makeDrv(rb.track, cart, cart.scale.x || 0.35, true);
+    d.dayS = rb.dayS;
+    const plan = planFn ? planFn() : dataPlan(getState().progress.exp, 's4', 'Circuito experimental (datos simulados)');
+    this.rideInfo = { src: c };
+    this.trAuto = false;
+    setMech('tracer', { plan, cps: buildCheckpoints(plan), a: null, b: null, open: true, tab: 'grafica' });
+    if (plan.id === 's7') setS7({ riding: true });
     this.rideParent = cart.parent;
     const wp = cart.getWorldPosition(new THREE.Vector3());
     cart.userData.riding = true;
@@ -535,7 +530,7 @@ export class Game {
     this.rig.snap(Math.PI / 2);
     this.rig.pitch = 0.3;
     setState({ mode: 'driving' });
-    say('Recorre tu circuito experimental. Las pendientes reflejan tus datos simulados. Pulsa F al detenerte para salir.');
+    say(plan.kind === 'model' ? 'Riel de MODELO: la vagoneta traza la gráfica de la función mientras avanza. El tiempo en días depende de dónde está, no de qué tan rápido vas. Pulsa F al detenerte para salir.' : 'Recorre tu circuito experimental. La vagoneta traza la gráfica de tus datos simulados mientras avanza. Pulsa F al detenerte para salir.');
   }
   private endRideInternal() {
     if (!this.ride) return;
@@ -543,11 +538,14 @@ export class Game {
     o.userData.riding = false;
     if (this.rideParent) this.rideParent.add(o);
     this.ride = null;
-    this.rideMap = null;
-    endTracer();
+    this.rideInfo = null;
+    this.trAuto = false;
+    this.lastDay = null;
+    setMech('tracer', { plan: null, cps: [] });
+    setS7({ riding: false });
     this.ch.root.visible = true;
     audio.setDrive(0, false);
-    pushHud({ ride: false, driving: false }, true);
+    pushHud({ ride: false, driving: false, trPlan: null, trAuto: false, trGoal: false }, true);
   }
   endRide() {
     this.endRideInternal();
@@ -599,8 +597,6 @@ export class Game {
     // personaje visible solo en tercera persona
     this.ch.root.visible = (this.rig.mode === 'third' || mode === 'intro') && !this.ride;
     this.placeCart(this.ride ?? this.main, dt);
-    if (mode === 'driving') this.tracerTick(this.ride ?? this.main, dt);
-    else this.tracerVis.sync(getTracer(), null, t);
     this.updateTutorial();
     this.updateRoute(dt, t);
     this.route.update(dt, t);
@@ -731,7 +727,7 @@ export class Game {
     }
     if (this.rig.mode === 'first') this.heading += angleDiff(this.heading, yaw) * (1 - Math.exp(-14 * dt));
     this.col.resolve(this.pos, 0.5);
-    this.pos.y = ST[getState().station].y;
+    this.pos.y = stDef(getState().station).y;
     this.ch.root.position.copy(this.pos);
     this.ch.root.rotation.y = this.heading;
     const turnRate = dt > 0 ? angleDiff(this.prevHeading, this.heading) / dt : 0;
@@ -824,7 +820,7 @@ export class Game {
       dist: driving ? (this.ride ? 3.2 : 7.2) : 4.1,
       collision: driving ? null : this.camCol,
       ground: terrainHeight,
-      base: driving ? o.obj.position.y : ST[st].y,
+      base: driving ? o.obj.position.y : stDef(st).y,
       autoYaw: driving ? o.yaw : null,
       reduce: getState().settings.reducedMotion,
       speed01: driving ? Math.abs(o.v) / o.vmax : 0,
@@ -865,25 +861,28 @@ export class Game {
     }
     const look = inp.consumeLook();
     this.rig.look(look.x, look.y);
-    const { a, minS, maxS } = this.legInfo(d);
+    const li = this.legInfo(d);
+    const a = li.a;
+    const minS = li.minS;
+    let maxS = li.maxS;
+    // V4 · meta del trazador (avanzar un día / recorrido automático): el frenado automático existente detiene la vagoneta en la meta
+    if (d.goalS !== null) {
+      if ((d.s >= d.goalS - 0.04 && Math.abs(d.v) < 0.05) || inp.brake > 0.2) {
+        if (inp.brake > 0.2 && this.trAuto) {
+          this.trAuto = false;
+          pushHud({ trAuto: false }, true);
+        }
+        d.goalS = null;
+      } else maxS = Math.min(maxS, d.goalS);
+    }
     d.minS = minS;
     d.maxS = maxS;
     const dir = d.track.dirAt(d.s, this.tmpD);
     const slope = dir.y;
     let thr = inp.throttle;
-    let brk = inp.brake;
-    if (d.auto) {
-      /* V4 · recorrido automático: hasta el final del tramo o hasta un día concreto (autoTarget). */
-      const tgt = d.autoTarget ?? maxS - 0.2;
-      if (d.s < tgt - 0.25) { thr = 0.7; brk = 0; }
-      else if (d.autoTarget !== null && d.s > tgt + 0.25) { thr = 0; brk = 1; }
-      else thr = 0;
-      if (d.autoTarget !== null && Math.abs(d.s - d.autoTarget) < 0.3 && Math.abs(d.v) < 0.6) {
-        d.auto = false;
-        d.autoTarget = null;
-        pushHud({ auto: false }, true);
-      }
-    }
+    const brk = inp.brake;
+    if (d.auto) thr = d.s < maxS - 0.2 ? 0.7 : 0;
+    if (d.goalS !== null) thr = d.s < d.goalS - 0.2 ? 0.7 : 0;
     let acc = 0;
     if (thr > 0) acc += (d.v < -0.1 ? 8 : 4.2) * thr * (d.ride ? 0.7 : 1);
     if (brk > 0) {
@@ -958,17 +957,30 @@ export class Game {
     const leg = !d.ride && a < 5 ? (d.s - stops[a]) / (stops[a + 1] - stops[a]) : d.s / Math.max(1, d.track.length);
     let ct: number | null = null;
     let cd: number | null = null;
+    let trPlan: string | null = null;
+    let trDist = 0;
+    // V4 · el DÍA sale de la posición horizontal real de la vagoneta sobre el riel (no del avance por longitud de arco ni de la velocidad)
+    const here = d.track.at(d.s, this.tmpV);
     if (!d.ride) {
       const [d0, d1] = this.mt.dataRange;
       if (d.s >= d0 - 14 && d.s <= d1 + 14) {
-        ct = Math.min(1, Math.max(0, (d.s - d0) / (d1 - d0)));
-        cd = ct * 6;
+        cd = Math.min(6, Math.max(0, dayFromWorldX(here.x, CIRCUIT.x0)));
+        ct = cd / 6;
+        trPlan = 's3';
+        trDist = Math.max(0, d.s - d0);
       }
-    } else {
-      const c = d.s / d.track.length;
-      ct = Math.min(1, Math.max(0, (c * d.track.length - 7 * 1) / Math.max(1, d.track.length - 14)));
-      cd = ct * 6;
+      this.syncTracerPlan(trPlan);
+    } else if (this.rideInfo) {
+      const g = this.rideInfo.src.group;
+      g.updateWorldMatrix(true, false);
+      const loc = g.worldToLocal(this.tmpD.copy(here));
+      cd = Math.min(6, Math.max(0, dayFromLocalX(loc.x)));
+      ct = cd / 6;
+      trPlan = (getMech('tracer').plan as TracerPlan | null)?.id ?? null;
+      trDist = Math.max(0, d.s - (d.dayS?.[0] ?? 0));
     }
+    this.lastDay = cd;
+    this.tracerTick(d, cd);
     const canLeave = a >= 5 || a < 0 ? true : stationComplete(getState().progress, a);
     pushHud({
       speedKmh: Math.abs(d.v) * 3.6, speed01: Math.abs(d.v) / d.vmax,
@@ -977,7 +989,7 @@ export class Game {
       nextName: d.ride ? 'Fin del circuito' : a < 5 ? STATION_NAMES[a + 1] : 'Fin de la ruta',
       docked: dockedAt >= 0 || (d.ride && atEnd), canLeave, driving: true, ride: d.ride, auto: d.auto,
       reversing: d.v < -0.2, braking: brk > 0 || autoBrake, circuitT: ct, circuitDay: cd,
-      tracerOn: d.ride ? this.rideMap !== null : ct !== null,
+      trPlan, trDist, trAuto: this.trAuto, trGoal: d.goalS !== null,
       prompt: dockedAt >= 0 ? 'Descender de la vagoneta' : d.ride && atEnd ? 'Salir de la vagoneta de pruebas' : null, promptKey: 'F',
       lockedMsg: !d.ride && dockedAt >= 0 && !canLeave && Math.abs(d.v) < 0.05 && a < 5 ? 'Completa esta estación para abrir la salida.' : null,
     });
@@ -986,75 +998,59 @@ export class Game {
     this.ch.pose('sit', dt, 0);
   }
 
-  /* ------------------------------ V4 · Trazador matemático ------------------------------ */
-  /**
-   * Traduce la posición REAL de la vagoneta sobre el riel a tiempo matemático (días) y altura (m):
-   *  - circuito oficial: el tramo de datos reparte los días 0..6 uniformemente (separación horizontal constante);
-   *  - circuito experimental: el tramo interior del riel del modelo (sin los accesos de 7 m).
-   * La inclinación física de la vagoneta NUNCA se usa como pendiente matemática: la altura sale de los
-   * nodos del riel (escala vertical uniforme) y la tasa se calcula con los valores de los nodos.
-   */
-  private tracerTick(d: Drv, dt: number) {
-    let day: number | null = null;
-    let h: number | null = null;
-    if (d.ride && this.rideMap) {
-      const rm = this.rideMap;
-      const t = (d.s - rm.lead) / rm.inner;
-      if (t >= -0.02 && t <= 1.02) {
-        day = t * 6;
-        h = 2.4 + (d.track.at(d.s, this.tmpV).y - rm.y0) / rm.k;
-      }
-    } else if (!d.ride) {
-      const [d0, d1] = this.mt.dataRange;
-      if (d.s >= d0 - 6 && d.s <= d1 + 6) {
-        day = ((d.s - d0) / (d1 - d0)) * 6;
-        h = (d.track.at(d.s, this.tmpV).y - CIRCUIT.yBase) / CIRCUIT.yScale + 2.4;
-      }
-    }
-    if (day === null || h === null) {
-      endTracer();
-      this.tracerVis.sync(getTracer(), null, this.engine.time);
+  /* ------------------------------ V4 · Trazador de funciones ------------------------------ */
+  private syncTracerPlan(id: string | null) {
+    const cur = getMech('tracer').plan as TracerPlan | null;
+    if (!id) {
+      if (cur && !this.ride) setMech('tracer', { plan: null, cps: [] }); // no se mantienen pistas matemáticas en memoria fuera del circuito
       return;
     }
-    if (!getTracer().active) {
-      beginTracer(d.ride ? 'experimental' : 'oficial', (d.ride ? getState().progress.exp : OFFICIAL_CM).map((cm) => cm / 100));
-      if (!d.ride) {
-        const [d0, d1] = this.mt.dataRange;
-        this.tracerVis.configure(
-          (dy, out) => {
-            this.mt.track.at(d0 + (dy / 6) * (d1 - d0), out);
-            out.y += 0.2;
-            out.z += 2.0;
-            return out;
-          },
-          defaultCheckpoints(),
-          0.5,
-          1,
-        );
-      }
-      say(d.ride
-        ? 'Trazador activo en tu circuito experimental: la vagoneta dibuja la gráfica de tus datos modificados mientras avanza.'
-        : 'Trazador activo: mientras conduces, la vagoneta dibuja la gráfica día a día. Abre el panel matemático para ver tabla, tasas y predicciones.',
-        { topic: 'tracer', priority: 2, key: d.ride ? 'tracer-ride' : 'tracer-main', cooldown: 240000 });
+    if (id === 's3' && cur?.id !== 's3') {
+      const plan = dataPlan(OFFICIAL_CM, 's3', 'Circuito oficial (datos simulados)');
+      setMech('tracer', { plan, cps: buildCheckpoints(plan), a: null, b: null, open: true, tab: 'grafica' });
     }
-    pushTracer(day, h, Math.abs(d.v) * 3.6, dt, d.v * dt);
-    this.tracerVis.sync(getTracer(), d.obj.position, this.engine.time);
   }
-
-  /** Conducción automática hasta el día indicado (0..6) del circuito actual. */
-  driveToDay(k: number) {
-    const d = this.ride ?? this.main;
-    let s: number | null = null;
-    const day = Math.max(0, Math.min(6, k));
-    if (d.ride && this.rideMap) s = this.rideMap.lead + (day / 6) * this.rideMap.inner;
-    else if (!d.ride) {
-      const [d0, d1] = this.mt.dataRange;
-      s = d0 + (day / 6) * (d1 - d0);
+  /** Recorrido automático: avanza día a día y se detiene en cada punto de control hasta que haya una predicción. */
+  private tracerTick(d: Drv, day: number | null) {
+    if (!this.trAuto || day === null || d.goalS !== null || Math.abs(d.v) > 0.08) return;
+    const dayS = d.ride ? d.dayS : this.mt.dayS;
+    if (!dayS) return;
+    const cps = (getMech('tracer').cps ?? []) as ReturnType<typeof buildCheckpoints>;
+    const pending = pendingCheckpoint(cps, day, (id) => !!getState().progress.tracer[id]);
+    if (pending) return;
+    if (day >= 6 - ARRIVE || d.s >= d.maxS - 0.05) {
+      this.trAuto = false;
+      pushHud({ trAuto: false }, true);
+      return;
     }
-    if (s === null) return;
-    d.autoTarget = Math.max(d.minS, Math.min(d.maxS, s));
-    d.auto = true;
-    pushHud({ auto: true }, true);
+    const next = Math.min(6, Math.floor(day + ARRIVE) + 1);
+    d.goalS = Math.min(dayS[next], d.maxS);
+  }
+  /** «Avanzar un día»: la vagoneta conduce sola hasta el siguiente día entero (la conducción manual sigue disponible). */
+  tracerStep() {
+    const d = this.ride ?? this.main;
+    const day = this.lastDay;
+    if (getState().mode !== 'driving' || day === null) return;
+    const dayS = d.ride ? d.dayS : this.mt.dayS;
+    if (!dayS || day >= 6 - ARRIVE) return;
+    d.auto = false;
+    const next = Math.min(6, Math.floor(day + ARRIVE) + 1);
+    d.goalS = Math.min(dayS[next], d.maxS);
+  }
+  tracerAuto(on: boolean) {
+    const d = this.ride ?? this.main;
+    this.trAuto = on && this.lastDay !== null;
+    if (!this.trAuto && d.goalS !== null) d.goalS = Math.min(d.goalS, d.s + (d.v * d.v) / (2 * 3.4) + 0.3);
+    pushHud({ trAuto: this.trAuto }, true);
+  }
+  /** Viaje entre el Observatorio y el Centro de modelación (estación 7 opcional). */
+  travelPortal(k: number) {
+    if (k === 6 && !s7Open(getState().progress)) {
+      say('El Centro de modelación se abre al completar las seis estaciones del recorrido principal.', { topic: 's7', key: 's7-closed', cooldown: 6000 });
+      return;
+    }
+    setState({ panel: null });
+    this.travelTo(k);
   }
 
   /** Posiciona y orienta la vagoneta sobre los rieles (inclinación según pendiente y curvatura). */
@@ -1309,7 +1305,7 @@ export class Game {
       return { id: 'cart', label: 'Vagoneta', pos: new THREE.Vector3(cp.x, ST[k].y, ST[k].cz + 3.2), r: 5.6, cartDist: true };
     }
     const FALL: Record<string, string> = { s2_axes: 'console', s3_extremes: 'scanner', s4_e1: 'holo', s4_e2: 'holo', s4_e3: 'holo', s4_e4: 'holo', s4_e5: 'holo' };
-    for (const id of STATION_ITEMS[k]) {
+    for (const id of STATION_ITEMS[k] ?? []) {
       if (isDone(p, id)) continue;
       const it = z.st.interactables.find((i) => i.itemId === id) ?? z.st.interactables.find((i) => i.id === FALL[id]);
       if (it) return { id: it.id, label: it.label, pos: it.pos, r: it.r, cartDist: false };
@@ -1406,7 +1402,7 @@ export class Game {
       return;
     }
     const k = s.station;
-    const y = ST[k].y + 0.07;
+    const y = stDef(k).y + 0.07;
     const me: P2 = { x: this.pos.x, z: this.pos.z };
     const dist = obj.cartDist ? Math.hypot(this.cart.root.position.x - me.x, this.cart.root.position.z - me.z) : Math.hypot(obj.pos.x - me.x, obj.pos.z - me.z);
     const reached = dist < obj.r * 0.85;
@@ -1506,7 +1502,6 @@ export class Game {
     this.terrain?.dispose();
     this.river?.dispose();
     this.mainCircuit.dispose();
-    this.tracerVis?.dispose();
     this.route?.dispose();
     voice.clear();
     this.sparks.dispose();

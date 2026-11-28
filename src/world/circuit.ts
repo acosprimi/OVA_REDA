@@ -35,6 +35,15 @@ function init() {
   ringMat = shareMat(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending }));
 }
 
+/** V4 · fuente de una conducción «de pruebas»: Estación 4 (rieles de datos experimentales) o Estación 7 (rieles de datos y de modelos). */
+export interface RideBuild { track: Track; dayS: number[] }
+export interface RideSource {
+  group: THREE.Group;
+  /** tipo de riel: datos (ámbar, con nodos) o modelo matemático (violeta, curva continua) */
+  railKind: 'data' | 'model';
+  toRide(lead?: number): RideBuild;
+}
+
 export interface CircuitOpts {
   levels: number[];
   postDepth?: number; // longitud local de los postes bajo el nodo de menor valor
@@ -42,7 +51,8 @@ export interface CircuitOpts {
   nodeColor?: number;
 }
 
-export class DataCircuit {
+export class DataCircuit implements RideSource {
+  readonly railKind = 'data' as const;
   group = new THREE.Group();
   cm: number[];
   vis: number[];
@@ -211,11 +221,16 @@ export class DataCircuit {
 
   /** Genera una vía transitable a partir de los datos actuales (para recorrer el circuito modificado). */
   toTrack(lead = 7): Track {
+    return this.toRide(lead).track;
+  }
+  /** V4 · vía + posición s (longitud de arco) de cada día entero, para sincronizar al trazador con la vagoneta. Es una INSTANTÁNEA: no cambia mientras se conduce. */
+  toRide(lead = 7): RideBuild {
     this.group.updateWorldMatrix(true, true);
     const pts: THREE.Vector3[] = [];
     const v = new THREE.Vector3();
     const a = this.local(0, new THREE.Vector3(), true);
     for (let x = -lead; x < 0; x += 0.5) pts.push(this.group.localToWorld(v.set(x, a.y, 0).clone()));
+    const nLead = pts.length;
     for (let i = 0; i < 6; i++) {
       const p = this.local(i, new THREE.Vector3(), true);
       const q = this.local(i + 1, new THREE.Vector3(), true);
@@ -223,7 +238,8 @@ export class DataCircuit {
     }
     const l = this.local(6, new THREE.Vector3(), true);
     for (let x = 0; x <= lead; x += 0.5) pts.push(this.group.localToWorld(new THREE.Vector3(l.x + x, l.y, 0)));
-    return new Track(pts);
+    const track = new Track(pts);
+    return { track, dayS: Array.from({ length: 7 }, (_, i) => track.cum[nLead + i * 18]) };
   }
 
   dispose() {

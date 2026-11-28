@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { DAYS, OFFICIAL_CM, computeStats, fmtM, fmtVar, intervalName, variations } from '../../data/riverData';
 import { LEVEL_LABEL, SKILL_NAMES, TASK_KINDS, buildPhase, levelOf } from '../../data/assessment';
-import { markDone, patchProgress, say, useStore, computeReport, type Progress } from '../../core/state';
+import { DEBUG, markDone, patchProgress, say, useStore, computeReport, type Progress } from '../../core/state';
 import { audio } from '../../audio/audio';
 import { Btn, Icon, LineGraph, Shell } from '../components';
-import { RUBRIC_CRITERIA, RubricSelf, rubricTotal } from '../Rubric';
+import { RUBRIC4, RUBRIC_MAX, rubricTotal, s7ReportText } from '../../data/station7';
+import { RubricBox } from './S7';
 
 /** Evidencias que el estudiante puede citar, derivadas de los datos (nada codificado). */
 export function evidenceCards() {
@@ -56,16 +57,6 @@ function buildTeacherTextBase(p: Progress) {
   lines.push('');
   lines.push('Autoevaluación del estudiante (casillas marcadas por él/ella):');
   SELF_CHECK.forEach((t, i) => lines.push(`[${p.report.selfCheck[i] ? 'x' : ' '}] ${t}`));
-  lines.push('');
-  /* V4 · rúbrica: autoevaluación del estudiante (si la diligenció) + plantilla para revisión docente.
-     La app NO puntúa el texto: los niveles los asigna una persona leyendo la evidencia. */
-  lines.push('Rúbrica de argumentación (4 criterios × niveles 0/1/2):');
-  RUBRIC_CRITERIA.forEach((c, i) => {
-    const s = p.report.rubricSelf?.[i];
-    lines.push(`- ${c.name}: autoevaluación ${s === undefined || s === null ? 'sin diligenciar' : `${s}/2 («${c.levels[s]}»)`} · revisión docente: ____/2`);
-    c.levels.forEach((d, lv) => lines.push(`    ${lv} pt${lv === 1 ? '' : 's'}: ${d}`));
-  });
-  lines.push(`Total autoevaluación: ${p.report.rubricSelf ? rubricTotal(p.report.rubricSelf) : '—'}/8 · total docente: ____/8`);
   lines.push('');
   lines.push('Indicadores de la sesión (calculados a partir de acciones registradas):');
   lines.push(`- Actividades completadas: ${r.doneCount}/${r.total}; cerradas sin error previo: ${r.firstTry.clean}/${r.firstTry.done}; reintentos: ${r.retries}; pistas: ${r.hints}.`);
@@ -152,8 +143,7 @@ export function ExplainPanel() {
             ))}
             <p className="text-xs text-[#F3EEE0]/70">Si alguna casilla queda sin marcar, vuelve a leer tu texto y mejóralo antes de entregarlo.</p>
           </fieldset>
-          {/* V4 · rúbrica de revisión (autoevaluación; el docente la aplica sobre la evidencia descargada) */}
-          <RubricSelf />
+          <RubricBox value={p.report.rubric} onChange={(i, v) => patchProgress((pr) => ({ report: { ...pr.report, rubric: pr.report.rubric.map((x, k) => (k === i ? v : x)) } }))} title="4. Rúbrica de la argumentación (0 · 1 · 2 puntos por criterio)" />
           <details className="rounded-xl bg-black/25 p-3 text-sm">
             <summary className="cursor-pointer font-semibold min-h-[32px]">Guía de revisión para el docente (criterios orientadores)</summary>
             <table className="w-full mt-2 text-left border-collapse">
@@ -189,5 +179,8 @@ export function buildTeacherText(p: Progress): string {
     `- Avanzó en: ${b.improved.join(', ') || '—'}; por repasar: ${b.toReview.join(', ') || '—'}`,
     '- La argumentación libre del estudiante (abajo) no se evalúa automáticamente: requiere revisión docente.',
   ].join('\n');
-  return buildTeacherTextBase(p) + '\n' + extra + '\n';
+  const tot = rubricTotal(p.report.rubric);
+  const rub = ['', 'RÚBRICA DE LA ARGUMENTACIÓN (revisión docente o autoevaluación; no se calcula a partir del texto)', ...RUBRIC4.map((c, i) => `- ${c.name}: ${p.report.rubric?.[i] ?? 'sin valorar'}${p.report.rubric?.[i] != null ? ` — ${c.levels[p.report.rubric[i] as number]}` : ''}`), `- Total: ${tot === null ? 'sin completar' : `${tot}/${RUBRIC_MAX}`}`].join('\n');
+  const s7 = p.s7.visited ? '\n\n' + s7ReportText(p.s7) + '\n(La estación 7 es formativa e independiente: no modifica la comparación diagnóstica inicial/final.)' : '';
+  return (DEBUG ? 'MODO DESARROLLADOR — SIN VALIDEZ ACADÉMICA\n' : p.studiedBeforeDiag ? 'Consulta de contenidos antes del diagnóstico: línea de base no independiente.\n' : '') + buildTeacherTextBase(p) + '\n' + extra + '\n' + rub + s7 + '\n';
 }

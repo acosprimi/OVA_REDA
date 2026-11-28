@@ -13,6 +13,7 @@ export const STATION_INTRO: string[] = [
   'Laboratorio hidrológico. Predice, abre válvulas y gira reguladores en los depósitos, y comprueba qué pasa con la gráfica y el riel experimental. Es una simulación matemática, no un modelo físico del río.',
   'Sector de calibración. Cinco mecanismos distintos: un dron, una grúa, agujas ferroviarias, un pistón y dos reguladores. Cada uno reacciona a lo que haces. Puedes pedir pistas cuando quieras.',
   'Observatorio del Sinú. Es hora de argumentar con datos: elige evidencias, explica con tus palabras y compara con tu punto de partida.',
+  'Centro de modelación matemática. Aquí los rieles ya no son solo datos: también pueden ser funciones. Predice, mueve los reguladores a, b y c, mira cómo responde el riel y explica qué pasó. Es una estación opcional y no cambia tu evaluación.',
 ];
 
 export const WELCOME_BACK = 'Bienvenido de nuevo a la expedición. Te muestro el camino hacia tu siguiente objetivo.';
@@ -73,10 +74,6 @@ export const PANEL_INTRO: Record<string, { full: string; short: string }> = {
     short: 'Cinco retos finales equivalentes a los iniciales.',
   },
   s6_report: { full: 'Este es tu informe: se calcula con lo que hiciste durante la sesión.', short: 'Este es tu informe.' },
-  s7: {
-    full: 'Centro de modelación matemática: cinco desafíos progresivos sobre funciones constantes, lineales, por tramos, cuadráticas y modelación con errores. Cada desafío empieza con una predicción tuya; luego experimentas, explicas y aplicas. Es profundización formativa: no modifica tu evaluación principal.',
-    short: 'Cinco desafíos de modelación, con predicción y experimento.',
-  },
 };
 
 export const dataLine = () =>

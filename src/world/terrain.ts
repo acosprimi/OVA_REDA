@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RIVER_HW, ST, WATER_Y, WORLD, riverZ, trackLine, DECK } from './layout';
+import { RIVER_HW, ST_ALL as ST, WATER_Y, WORLD, riverZ, trackLine, DECK } from './layout';
 import { smooth, clamp } from '../engine/kit';
 import type { QualityCfg } from '../core/config';
 

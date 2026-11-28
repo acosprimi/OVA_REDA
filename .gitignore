@@ -19,3 +19,5 @@ Thumbs.db
 .env
 .env.*
 coverage/
+SinuQuest-V4.zip
+*.zip

@@ -1,14 +1,14 @@
 import { OFFICIAL_CM, fmtM } from '../data/riverData';
-import { STATION_ITEMS, TUT_STEPS, computeReport, isDone, openScreen, patchProgress, setState, stationComplete, useStore, GRADED } from '../core/state';
-import { STATION_NAMES } from '../world/layout';
+import { DEBUG, STATION_ITEMS, TUT_STEPS, computeReport, isDone, openScreen, patchProgress, setState, stationComplete, useStore, GRADED } from '../core/state';
+import { stationName } from '../world/layout';
+import { PHASE_BY_STATION } from '../data/pedagogy';
 import { game } from '../game/game';
 import { useHud } from '../game/hud';
-import { Btn, Icon, LineGraph } from './components';
+import { Btn, Icon } from './components';
+import { TracerHud } from './Tracer';
 import { isTouchDevice } from '../core/config';
 import { TUTORIAL } from '../core/narration';
 import { IntroOverlay, SubtitleBar, VoiceButtons } from './Voice';
-import { TracerPanel } from './TracerPanel';
-import { getTracer } from '../core/tracer';
 
 const LABEL: Record<string, string> = {
   s1_sensor: 'usar el sensor de nivel', s1_ruler: 'leer la regla graduada', s1_records: 'ordenar la mesa de registros', s1_terminal: 'cargar los registros en la terminal',
@@ -33,7 +33,7 @@ export function Hud() {
   const expLevels = prog.exp;
 
 
-  const pending = STATION_ITEMS[st].filter((id) => !isDone(prog, id));
+  const pending = (STATION_ITEMS[st] ?? []).filter((id) => !isDone(prog, id));
   const complete = stationComplete(prog, st);
   const req = STATION_ITEMS.flat();
   const general = Math.round((req.filter((id) => isDone(prog, id)).length / req.length) * 100);
@@ -46,12 +46,13 @@ export function Hud() {
 
   return (
     <div className="absolute inset-0 z-20 pointer-events-none select-none" style={{ visibility: mode === 'interacting' ? 'hidden' : 'visible' }}>
+      {DEBUG && <button type="button" className="absolute bottom-2 left-2 z-30 pointer-events-auto rounded bg-[#122D30] border border-[#E8B763] px-3 py-2 text-xs text-white" onClick={() => { game?.pause(); openScreen('debug'); }}>DEV · pruebas</button>}
       {/* Barra superior */}
       <div className="absolute top-2 left-2 right-2 flex items-start justify-between gap-2">
         <div className="pointer-events-auto max-w-[70%] sm:max-w-md rounded-xl bg-[#071b1d]/80 backdrop-blur px-3 py-2 border border-white/15 text-[#F3EEE0]">
-          <div className="text-xs uppercase tracking-wider text-[#50C8C3]">Estación {st + 1} · {STATION_NAMES[st]}</div>
+          <div className="text-xs uppercase tracking-wider text-[#50C8C3]">Estación {st + 1} · {stationName(st)}{PHASE_BY_STATION[st] && <span className="ml-2 normal-case tracking-normal px-1.5 py-0.5 rounded bg-white/10 text-[#F3EEE0]/90 text-[10px]" title="Tipo de actividad de esta estación">{PHASE_BY_STATION[st]}</span>}</div>
           <div className="text-sm sm:text-base">
-            {driving ? (hud.ride ? 'Recorriendo el circuito experimental' : complete || st === 5 ? 'Ruta libre hasta la siguiente estación' : 'Termina esta estación para abrir la salida') : complete ? <>Estación completa. Sube a la vagoneta con <Key k="F" /></> : <>Misión: <strong>{LABEL[pending[0]] ?? '—'}</strong>{pending.length > 1 ? ` (+${pending.length - 1})` : ''}</>}
+            {driving ? (hud.ride ? 'Recorriendo el circuito experimental' : complete || st === 5 ? 'Ruta libre hasta la siguiente estación' : 'Termina esta estación para abrir la salida') : st === 6 ? <>Estación opcional: elige un desafío del centro de modelación</> : complete ? <>Estación completa. Sube a la vagoneta con <Key k="F" /></> : <>Misión: <strong>{LABEL[pending[0]] ?? '—'}</strong>{pending.length > 1 ? ` (+${pending.length - 1})` : ''}</>}
           </div>
           {!hud.ride && hud.navName && hud.navOn && (
             <div className="mt-1 text-sm text-[#7ff3ee]" role="status">⟶ Objetivo: <strong>{hud.navName}</strong> · {hud.navDist !== null && hud.navDist > 0.5 ? <>a <strong>{Math.round(hud.navDist)} m</strong> por la ruta cian</> : <>¡llegaste! Pulsa <Key k={hud.navKind === 'rail' ? 'F' : 'E'} /></>}</div>
@@ -120,14 +121,7 @@ export function Hud() {
               </div>
             </div>
           </div>
-          {/* V4 · trazador matemático: se dibuja sobre el riel real y tiene su propio panel */}
-          <TracerPanel />
-          {hud.circuitT !== null && !getTracer().panelOpen && (
-            <div className="absolute top-40 sm:top-24 right-2 w-[min(46%,22rem)] rounded-xl bg-[#071b1d]/85 border border-white/20 p-1.5 pointer-events-none">
-              <LineGraph levels={hud.ride ? expLevels : [...OFFICIAL_CM]} yMin={hud.ride ? 100 : 200} yMax={hud.ride ? 500 : 400} yStep={hud.ride ? 100 : 100} marker={hud.circuitDay} compact textAlt={false} showValues={false} height={200} title={hud.ride ? 'Gráfica experimental sincronizada' : 'Gráfica sincronizada con la vagoneta'} />
-              <p className="text-[11px] text-center text-[#F3EEE0]/85">Gráfica sincronizada · posición: día {hud.circuitDay !== null ? (hud.circuitDay + 1).toFixed(1).replace('.', ',') : ''} · {hud.ride ? 'datos experimentales' : 'datos oficiales'}</p>
-            </div>
-          )}
+          <TracerHud />
         </>
       )}
       {GRADED.length < 0 && fmtM(0)}
