@@ -40,10 +40,36 @@ export function Icon({ name, size = 18 }: { name: 'check' | 'cross' | 'info' | '
   );
 }
 
+/* V4 · tipo pedagógico de cada actividad: se muestra como etiqueta para que el estudiante
+   distinga diagnóstico, enseñanza, práctica, aplicación, evaluación y profundización. */
+const KIND_BY_PANEL: Record<string, { label: string; cls: string }> = {
+  s1_diag: { label: 'Diagnóstico (sin nota)', cls: 'bg-[#9fe8e4]/20 text-[#9fe8e4] border-[#9fe8e4]/50' },
+  s1_sensor: { label: 'Enseñanza guiada', cls: 'bg-[#50C8C3]/15 text-[#7ff3ee] border-[#50C8C3]/50' },
+  s1_ruler: { label: 'Enseñanza guiada', cls: 'bg-[#50C8C3]/15 text-[#7ff3ee] border-[#50C8C3]/50' },
+  s1_records: { label: 'Enseñanza guiada', cls: 'bg-[#50C8C3]/15 text-[#7ff3ee] border-[#50C8C3]/50' },
+  s1_terminal: { label: 'Enseñanza guiada', cls: 'bg-[#50C8C3]/15 text-[#7ff3ee] border-[#50C8C3]/50' },
+  s2_console: { label: 'Construcción guiada', cls: 'bg-[#50C8C3]/15 text-[#7ff3ee] border-[#50C8C3]/50' },
+  s3_scanner: { label: 'Práctica con instrumento', cls: 'bg-[#E8B763]/15 text-[#E8B763] border-[#E8B763]/50' },
+  s3_rates: { label: 'Práctica con instrumento', cls: 'bg-[#E8B763]/15 text-[#E8B763] border-[#E8B763]/50' },
+  s4_lab: { label: 'Experimentación (predice y comprueba)', cls: 'bg-[#E8B763]/15 text-[#E8B763] border-[#E8B763]/50' },
+  s5_c1: { label: 'Aplicación', cls: 'bg-[#7ee08a]/15 text-[#7ee08a] border-[#7ee08a]/50' },
+  s5_c2: { label: 'Aplicación', cls: 'bg-[#7ee08a]/15 text-[#7ee08a] border-[#7ee08a]/50' },
+  s5_c3: { label: 'Aplicación', cls: 'bg-[#7ee08a]/15 text-[#7ee08a] border-[#7ee08a]/50' },
+  s5_c4: { label: 'Aplicación', cls: 'bg-[#7ee08a]/15 text-[#7ee08a] border-[#7ee08a]/50' },
+  s5_c5: { label: 'Aplicación', cls: 'bg-[#7ee08a]/15 text-[#7ee08a] border-[#7ee08a]/50' },
+  s6_claim: { label: 'Evaluación · argumentación', cls: 'bg-[#ff9a6a]/15 text-[#ff9a6a] border-[#ff9a6a]/50' },
+  s6_explain: { label: 'Evaluación · informe argumentado', cls: 'bg-[#ff9a6a]/15 text-[#ff9a6a] border-[#ff9a6a]/50' },
+  s6_post: { label: 'Verificación final (sin ayudas)', cls: 'bg-[#ff9a6a]/15 text-[#ff9a6a] border-[#ff9a6a]/50' },
+  s6_report: { label: 'Informe de la sesión', cls: 'bg-white/10 text-[#F3EEE0] border-white/30' },
+  s7: { label: 'Profundización formativa (opcional)', cls: 'bg-[#9fe8e4]/15 text-[#9fe8e4] border-[#9fe8e4]/50' },
+};
+
 /** Panel de actividad grande y legible, con cierre accesible. */
 export function Shell({ title, subtitle, children, wide = false, dock = false }: { title: string; subtitle?: string; children: ReactNode; wide?: boolean; dock?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const hub = useStore((st) => st.screen === 'hub');
+  const panelId = useStore((st) => st.panel);
+  const kind = panelId ? KIND_BY_PANEL[panelId.split(':')[0]] : undefined;
   dock = dock && !hub; // en el modo accesible 2D no hay escenario que mostrar: se usa el panel completo
   useEffect(() => {
     if (!dock) ref.current?.focus();
@@ -63,7 +89,8 @@ export function Shell({ title, subtitle, children, wide = false, dock = false }:
         <div className="sticky top-0 z-10 flex items-start justify-between gap-3 px-4 sm:px-6 py-3 bg-[#0e2a2d] border-b border-white/15">
           <div>
             <h2 className="text-xl sm:text-2xl font-bold text-[#E8B763] leading-tight">{title}</h2>
-            {subtitle && <p className="text-[#F3EEE0]/85 text-sm sm:text-base mt-0.5">{subtitle}</p>}
+            {kind && <span className={`inline-block mt-1 mr-2 px-2 py-0.5 rounded-full border text-[11px] font-bold uppercase tracking-wide ${kind.cls}`}>{kind.label}</span>}
+            {subtitle && <p className="text-[#F3EEE0]/85 text-sm sm:text-base mt-0.5 inline">{subtitle}</p>}
           </div>
           <Btn onClick={closePanel} className="shrink-0" title="Cerrar (Esc)"><Icon name="close" /> <span className="hidden sm:inline">Cerrar</span></Btn>
         </div>

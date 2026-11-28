@@ -20,11 +20,10 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
-      - run: npx tsx tests/math.test.ts
-      - run: npx tsx tests/world.test.ts
-      - run: npx tsx tests/game.test.ts
-      - run: npx tsx tests/v2.test.ts
-      - run: npx tsx tests/ui.test.tsx
+      # V4 · comprobación de tipos y TODAS las suites de pruebas (matemáticas, mundo, juego,
+      # interfaz, funciones del trazador, estación 7, migración de partidas y accesibilidad)
+      - run: npm run typecheck
+      - run: npm test
       - run: npx vite build --base=./
       - uses: actions/upload-pages-artifact@v3
         with:

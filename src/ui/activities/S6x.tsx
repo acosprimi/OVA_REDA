@@ -4,6 +4,7 @@ import { LEVEL_LABEL, SKILL_NAMES, TASK_KINDS, buildPhase, levelOf } from '../..
 import { markDone, patchProgress, say, useStore, computeReport, type Progress } from '../../core/state';
 import { audio } from '../../audio/audio';
 import { Btn, Icon, LineGraph, Shell } from '../components';
+import { RUBRIC_CRITERIA, RubricSelf, rubricTotal } from '../Rubric';
 
 /** Evidencias que el estudiante puede citar, derivadas de los datos (nada codificado). */
 export function evidenceCards() {
@@ -55,6 +56,16 @@ function buildTeacherTextBase(p: Progress) {
   lines.push('');
   lines.push('Autoevaluación del estudiante (casillas marcadas por él/ella):');
   SELF_CHECK.forEach((t, i) => lines.push(`[${p.report.selfCheck[i] ? 'x' : ' '}] ${t}`));
+  lines.push('');
+  /* V4 · rúbrica: autoevaluación del estudiante (si la diligenció) + plantilla para revisión docente.
+     La app NO puntúa el texto: los niveles los asigna una persona leyendo la evidencia. */
+  lines.push('Rúbrica de argumentación (4 criterios × niveles 0/1/2):');
+  RUBRIC_CRITERIA.forEach((c, i) => {
+    const s = p.report.rubricSelf?.[i];
+    lines.push(`- ${c.name}: autoevaluación ${s === undefined || s === null ? 'sin diligenciar' : `${s}/2 («${c.levels[s]}»)`} · revisión docente: ____/2`);
+    c.levels.forEach((d, lv) => lines.push(`    ${lv} pt${lv === 1 ? '' : 's'}: ${d}`));
+  });
+  lines.push(`Total autoevaluación: ${p.report.rubricSelf ? rubricTotal(p.report.rubricSelf) : '—'}/8 · total docente: ____/8`);
   lines.push('');
   lines.push('Indicadores de la sesión (calculados a partir de acciones registradas):');
   lines.push(`- Actividades completadas: ${r.doneCount}/${r.total}; cerradas sin error previo: ${r.firstTry.clean}/${r.firstTry.done}; reintentos: ${r.retries}; pistas: ${r.hints}.`);
@@ -141,6 +152,8 @@ export function ExplainPanel() {
             ))}
             <p className="text-xs text-[#F3EEE0]/70">Si alguna casilla queda sin marcar, vuelve a leer tu texto y mejóralo antes de entregarlo.</p>
           </fieldset>
+          {/* V4 · rúbrica de revisión (autoevaluación; el docente la aplica sobre la evidencia descargada) */}
+          <RubricSelf />
           <details className="rounded-xl bg-black/25 p-3 text-sm">
             <summary className="cursor-pointer font-semibold min-h-[32px]">Guía de revisión para el docente (criterios orientadores)</summary>
             <table className="w-full mt-2 text-left border-collapse">

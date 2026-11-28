@@ -7,6 +7,8 @@ import { Btn, Icon, LineGraph } from './components';
 import { isTouchDevice } from '../core/config';
 import { TUTORIAL } from '../core/narration';
 import { IntroOverlay, SubtitleBar, VoiceButtons } from './Voice';
+import { TracerPanel } from './TracerPanel';
+import { getTracer } from '../core/tracer';
 
 const LABEL: Record<string, string> = {
   s1_sensor: 'usar el sensor de nivel', s1_ruler: 'leer la regla graduada', s1_records: 'ordenar la mesa de registros', s1_terminal: 'cargar los registros en la terminal',
@@ -118,7 +120,9 @@ export function Hud() {
               </div>
             </div>
           </div>
-          {hud.circuitT !== null && (
+          {/* V4 · trazador matemático: se dibuja sobre el riel real y tiene su propio panel */}
+          <TracerPanel />
+          {hud.circuitT !== null && !getTracer().panelOpen && (
             <div className="absolute top-40 sm:top-24 right-2 w-[min(46%,22rem)] rounded-xl bg-[#071b1d]/85 border border-white/20 p-1.5 pointer-events-none">
               <LineGraph levels={hud.ride ? expLevels : [...OFFICIAL_CM]} yMin={hud.ride ? 100 : 200} yMax={hud.ride ? 500 : 400} yStep={hud.ride ? 100 : 100} marker={hud.circuitDay} compact textAlt={false} showValues={false} height={200} title={hud.ride ? 'Gráfica experimental sincronizada' : 'Gráfica sincronizada con la vagoneta'} />
               <p className="text-[11px] text-center text-[#F3EEE0]/85">Gráfica sincronizada · posición: día {hud.circuitDay !== null ? (hud.circuitDay + 1).toFixed(1).replace('.', ',') : ''} · {hud.ride ? 'datos experimentales' : 'datos oficiales'}</p>

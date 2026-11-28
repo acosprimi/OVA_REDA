@@ -73,6 +73,10 @@ export const PANEL_INTRO: Record<string, { full: string; short: string }> = {
     short: 'Cinco retos finales equivalentes a los iniciales.',
   },
   s6_report: { full: 'Este es tu informe: se calcula con lo que hiciste durante la sesión.', short: 'Este es tu informe.' },
+  s7: {
+    full: 'Centro de modelación matemática: cinco desafíos progresivos sobre funciones constantes, lineales, por tramos, cuadráticas y modelación con errores. Cada desafío empieza con una predicción tuya; luego experimentas, explicas y aplicas. Es profundización formativa: no modifica tu evaluación principal.',
+    short: 'Cinco desafíos de modelación, con predicción y experimento.',
+  },
 };
 
 export const dataLine = () =>

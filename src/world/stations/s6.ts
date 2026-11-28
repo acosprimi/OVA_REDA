@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Kit, mats, mesh, shareGeo, labelSprite } from '../../engine/kit';
-import { getState, isDone, openPanel, setState, stationComplete } from '../../core/state';
+import { canOpenS7, getState, isDone, openPanel, say, setState, stationComplete } from '../../core/state';
 import { RIVER_HW, ST, WAYPOINTS_A, WAYPOINTS_B, riverZ, STATION_NAMES } from '../layout';
 import { consoleDesk, crate, holoDisc, pole, table } from '../props';
 import { StationBase, type StationCtx } from './common';
@@ -57,6 +57,27 @@ export function buildS6(ctx: StationCtx): StationBase {
   s.add(post.group, 14, 18, 0, Math.PI);
   s.col(14, 18, 3.2, 1.2, 3);
   s.interact('post', 'Verificación final', 14, 15.8, 3.4, () => openPanel('s6_post'), 's6_post', 4);
+
+  /* V4 · Portal al Centro de modelación matemática (Estación 7, opcional y formativa):
+     disponible al terminar el recorrido principal; nunca lo bloquea ni modifica su evaluación. */
+  const portal = consoleDesk(3.4, 0xe8b763, true);
+  s.add(portal.group, -21, 15, 0, Math.PI);
+  s.col(-21, 15, 3.4, 1.2, 3);
+  const halo7 = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.06, 8, 28), mats.glowSoft(0xe8b763, 0.5));
+  halo7.position.set(-21, 3.1, 15);
+  s.group.add(halo7);
+  s.updaters.push((_d, t) => {
+    const open = canOpenS7(getState().progress);
+    halo7.rotation.z = t * (open ? 0.9 : 0.15);
+    (halo7.material as THREE.MeshBasicMaterial).opacity = open ? 0.55 + Math.sin(t * 3) * 0.2 : 0.16;
+  });
+  s.interact('s7portal', 'Centro de modelación matemática (Estación 7)', -21, 12.8, 2.6, () => {
+    if (!canOpenS7(getState().progress)) {
+      say('Este portal lleva al Centro de modelación matemática. Se abrirá cuando termines el recorrido principal y entregues tu informe: es una estación de profundización, no un requisito.', { topic: 's7', priority: 2, key: 's7-locked', cooldown: 30000 });
+      return;
+    }
+    openPanel('s7');
+  }, undefined, 2.6);
   s.updaters.push((_d, t) => {
     claim.mat.opacity = 0.65 + Math.sin(t * 2.4) * 0.08;
     rep.mat.opacity = 0.65 + Math.sin(t * 2.1 + 1) * 0.08;

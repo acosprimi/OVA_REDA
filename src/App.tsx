@@ -14,6 +14,7 @@ import { C1, C2, C3, C4, C5 } from './ui/activities/S5';
 import { ClaimPanel, ReportPanel } from './ui/activities/S6';
 import { DiagPanel } from './ui/activities/Diag';
 import { ExplainPanel } from './ui/activities/S6x';
+import { Station7Panel } from './ui/station7/Station7';
 import { voice } from './audio/voice';
 import { syncVoice } from './core/state';
 import { SubtitleBar } from './ui/Voice';
@@ -49,6 +50,7 @@ function PanelHost({ id }: { id: string }) {
     case 's6_explain': return <ExplainPanel />;
     case 's6_claim': return <ClaimPanel />;
     case 's6_report': return <ReportPanel />;
+    case 's7': return <Station7Panel />;
     default: return null;
   }
 }
@@ -65,8 +67,12 @@ export default function App() {
     setState({ webgl: hasWebGL() });
     syncVoice();
     if (!localStorage.getItem('sinuquest.settings.v1')) updateSettings({ reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
-    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-      navigator.serviceWorker.register('sw.js').catch(() => undefined);
+    /* V4 · el service worker solo se registra en compilaciones de producción (import.meta.env.PROD):
+       en desarrollo no interfiere con HMR ni sirve caché obsoleta. */
+    if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => undefined);
+      });
     }
     return () => {
       game?.destroy();

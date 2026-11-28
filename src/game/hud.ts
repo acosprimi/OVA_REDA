@@ -23,12 +23,13 @@ export interface HudData {
   navDist: number | null; // metros restantes por el camino (no en línea recta)
   navOn: boolean; // la ruta está visible
   navKind: 'walk' | 'rail' | null;
+  tracerOn: boolean; // V4 · la vagoneta está en un circuito trazable (tramo de datos o experimental)
 }
 
 export const hudInit: HudData = {
   speedKmh: 0, speed01: 0, remaining: 0, legPct: 0, nextName: '', docked: false, canLeave: false, lockedMsg: null,
   prompt: null, promptKey: 'E', circuitT: null, circuitDay: null, driving: false, ride: false, auto: false, reversing: false, braking: false, fps: 60,
-  navName: null, navDist: null, navOn: false, navKind: null,
+  navName: null, navDist: null, navOn: false, navKind: null, tracerOn: false,
 };
 
 let hud: HudData = { ...hudInit };

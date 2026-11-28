@@ -50,7 +50,11 @@ export interface Progress {
   introDone: boolean;
   diag: { pre: PhaseRecord; post: PhaseRecord };
   /** Informe argumentado del estudiante (evidencias elegidas + explicación propia + autoevaluación). No se califica automáticamente. */
-  report: { evidence: string[]; text: string; selfCheck: boolean[]; savedAt: number | null };
+  report: { evidence: string[]; text: string; selfCheck: boolean[]; savedAt: number | null; rubricSelf: number[] | null };
+  /** V4 · registro de experimentos (Estación 4): predicción, valores modificados, resultado y explicación. */
+  expLog: { id: string; t: number; predOk: boolean | null; values: number[]; note: string }[];
+  /** V4 · Estación 7 (Centro de modelación): progreso FORMATIVO independiente de la evaluación principal. */
+  s7: { openedAt: number | null; levels: Record<string, { done: string[]; attempts: number; log: { id: string; t: number; phase: string; text?: string }[] }> };
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -86,8 +90,13 @@ export const freshProgress = (): Progress => ({
   playedMs: 0,
   introDone: false,
   diag: { pre: {}, post: {} },
-  report: { evidence: [], text: '', selfCheck: [false, false, false, false], savedAt: null },
+  report: { evidence: [], text: '', selfCheck: [false, false, false, false], savedAt: null, rubricSelf: null },
+  expLog: [],
+  s7: { openedAt: null, levels: {} },
 });
+
+/** V4 · la Estación 7 se abre al terminar el recorrido principal (informe entregado); nunca lo bloquea. */
+export const canOpenS7 = (p: Progress) => stationComplete(p, 5);
 
 export interface GameState {
   mode: Mode;
@@ -140,6 +149,9 @@ export function mergeProgress(saved: Partial<Progress>): Progress {
   p.s3Seen = Array.from({ length: 6 }, (_, i) => !!saved.s3Seen?.[i]);
   if (!Array.isArray(saved.exp) || saved.exp.length !== 7) p.exp = f.exp;
   p.report = { ...f.report, ...(saved.report ?? {}) };
+  /* V4 · migración: partidas anteriores sin expLog / s7 / rubricSelf conservan todo su progreso. */
+  p.expLog = Array.isArray(saved.expLog) ? saved.expLog : [];
+  p.s7 = { openedAt: saved.s7?.openedAt ?? null, levels: { ...(saved.s7?.levels ?? {}) } };
   // una partida V1 con progreso no vuelve a ver la introducción
   if (saved.introDone === undefined && (saved.started || Object.keys(saved.items ?? {}).length)) p.introDone = true;
   return p;

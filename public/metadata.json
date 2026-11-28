@@ -3,9 +3,9 @@
   "identificador": "sinu-quest-la-ruta-de-los-datos",
   "titulo": "Sinú Quest: La ruta de los datos",
   "titulo_objeto": "Aprendiendo a interpretar los niveles del río Sinú",
-  "version": "2.0.0",
+  "version": "4.0.0",
   "idioma": "es-CO",
-  "descripcion": "Objeto Virtual de Aprendizaje en forma de videojuego web 3D. El estudiante construye, recorre, analiza, transforma y argumenta con gráficas de líneas a partir de siete registros SIMULADOS del nivel de un río. Incluye asistente SINU-01 con voz y subtítulos, diagnóstico inicial, verificación final equivalente y evidencia revisable por el docente.",
+  "descripcion": "Objeto Virtual de Aprendizaje en forma de videojuego web 3D. El estudiante construye, recorre, analiza, transforma y argumenta con gráficas de líneas a partir de siete registros SIMULADOS del nivel de un río. V4 añade: vagoneta trazadora de funciones (la conducción real dibuja la gráfica con tabla progresiva, intervalos, marcas A/B, tasas medias, predicciones y recorrido automático por días) y la Estación 7 opcional, un Centro de modelación matemática con cinco desafíos progresivos (función constante, lineal/afín, representación por tramos, cuadrática y modelación con errores y mínimos cuadrados) bajo el ciclo Predecir → Observar → Explicar → Aplicar, con ayuda escalonada de SINU-01 y rúbrica de argumentación (4 criterios × niveles 0/1/2). Incluye asistente SINU-01 con voz y subtítulos, diagnóstico inicial, verificación final equivalente y evidencia revisable por el docente.",
   "aviso_datos": "Los datos son simulados con fines educativos y no representan mediciones reales del río Sinú. La infraestructura científica y ferroviaria es ficticia.",
   "autoria": {
     "autor": "Acosprimi Polo Romero",
@@ -28,7 +28,10 @@
     "Comparar cantidades y calcular diferencias, variaciones, rango y variación neta.",
     "Reconocer máximos, mínimos, aumentos, disminuciones e intervalos sin variación.",
     "Diferenciar variación total de tasa media de variación.",
-    "Interpretar la tendencia de una gráfica de líneas y argumentar con datos."
+    "Interpretar la tendencia de una gráfica de líneas y argumentar con datos.",
+    "Construir y modificar funciones constantes, lineales y cuadráticas relacionando parámetros, fórmula, tabla, gráfica y riel (Estación 7).",
+    "Distinguir tasa media de variación (intervalo) de pendiente instantánea (punto), y datos de interpolaciones, modelos y extrapolaciones.",
+    "Evaluar modelos por sus errores (error absoluto medio) reconociendo los límites de los datos simulados."
   ],
   "tipo_interactividad": "activa",
   "tipo_recurso": ["videojuego educativo", "simulación", "ejercicio interactivo", "evaluación formativa"],
@@ -37,7 +40,7 @@
     "enfoque": "formativo",
     "diagnostico_inicial": "4 retos (comparar depósitos, ubicar un registro, identificar un intervalo, elegir conclusión respaldada). Se registra la primera respuesta antes de explicar; no se califica.",
     "verificacion_final": "4 retos equivalentes con otra serie simulada para comparar el punto de partida con el desempeño final.",
-    "indicadores": ["resultado del diagnóstico", "precisión al primer intento", "actividades completadas", "reintentos", "uso de pistas", "desempeño en la verificación final", "aspectos por reforzar"],
+    "indicadores": ["resultado del diagnóstico", "precisión al primer intento", "actividades completadas", "reintentos", "uso de pistas", "desempeño en la verificación final", "aspectos por reforzar", "resultados formativos de la Estación 7 (independientes: no modifican la comparación inicial/final)", "rúbrica de argumentación diligenciada por el estudiante o el docente (0/1/2 por criterio)"],
     "limites": "Indicadores calculados de acciones reales de una sesión breve; no constituyen una evaluación definitiva de capacidades. La explicación escrita no se califica automáticamente: se entrega como evidencia al docente."
   },
   "accesibilidad": ["modo accesible 2D sin conducir ni caminar", "subtítulos para toda la narración", "narración por voz opcional con volumen independiente", "texto grande", "movimiento reducido", "navegación por teclado", "alternativas textuales de las gráficas", "controles táctiles", "viewport sin bloqueo de zoom"],

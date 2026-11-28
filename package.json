@@ -1,12 +1,15 @@
 {
-  "name": "react-vite-tailwind",
+  "name": "sinu-quest-la-ruta-de-los-datos",
   "private": true,
-  "version": "0.0.0",
+  "version": "4.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "tsx tests/run-all.ts",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm test"
   },
   "dependencies": {
     "clsx": "2.1.1",
@@ -28,5 +31,6 @@
     "typescript": "5.9.3",
     "vite": "7.3.7",
     "vite-plugin-singlefile": "2.3.0"
-  }
+  },
+  "description": "Sinú Quest: La ruta de los datos — OVA 3D de Matemáticas (grado décimo) con vagoneta trazadora de funciones y centro de modelación"
 }

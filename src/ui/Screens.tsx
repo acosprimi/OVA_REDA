@@ -3,7 +3,7 @@ import { VoiceStatus } from './Voice';
 import { useEffect, useState, type ReactNode } from 'react';
 import { DAYS, OFFICIAL_CM, REFERENCES, SIM_NOTICE, fmtM } from '../data/riverData';
 import {
-  JOURNAL, STATION_ITEMS, canOpenPanel, closeScreen, computeReport, getState, isDone, openPanel, openScreen, setState, stationComplete, updateSettings, useStore, GRADED, resetProgress, clearScreens, saveNow, say,
+  JOURNAL, STATION_ITEMS, canOpenPanel, canOpenS7, closeScreen, computeReport, getState, isDone, openPanel, openScreen, setState, stationComplete, updateSettings, useStore, GRADED, resetProgress, clearScreens, saveNow, say,
 } from '../core/state';
 import { STATION_NAMES } from '../world/layout';
 import { audio } from '../audio/audio';
@@ -341,6 +341,19 @@ export function Hub() {
             </section>
           );
         })}
+        {/* V4 · Estación 7 (opcional y formativa): disponible tras el recorrido principal, también en 2D accesible */}
+        <section className={`rounded-2xl border p-4 ${canOpenS7(p) ? 'border-[#E8B763]/70 bg-[#E8B763]/10' : 'border-white/10 bg-white/5 opacity-60'}`}>
+          <h2 className="text-lg font-bold flex items-center gap-2"><Icon name={canOpenS7(p) ? 'unlock' : 'lock'} /> Estación 7 · Centro de modelación matemática</h2>
+          <p className="text-sm mt-1">
+            {canOpenS7(p)
+              ? 'Profundización opcional: funciones constantes, lineales, por tramos, cuadráticas y modelación con errores. Progreso formativo independiente.'
+              : 'Disponible cuando termines el recorrido principal (informe entregado). Es opcional: no bloquea ni modifica tu evaluación.'}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2 items-center">
+            <Btn kind={canOpenS7(p) ? 'primary' : 'ghost'} disabled={!canOpenS7(p)} onClick={() => openPanel('s7')}>Abrir Centro de modelación</Btn>
+            {canOpenS7(p) && <span className="text-xs text-[#F3EEE0]/75">Avance: {[0, 1, 2, 3, 4].map((i) => `${i + 1}: ${(p.s7.levels[['n1', 'n2', 'n3', 'n4', 'n5'][i]]?.done ?? []).length}`).join(' · ')}</span>}
+          </div>
+        </section>
         <p className="text-xs text-[#F3EEE0]/70">Datos: {DAYS.map((d, i) => `${d} ${fmtM(OFFICIAL_CM[i])}`).join(' · ')}. {SIM_NOTICE}</p>
       </div>
     </div>
