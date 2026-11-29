@@ -74,7 +74,7 @@ npm run preview     # sirve dist/ en http://localhost:4173
 **Importante:** la aplicación debe abrirse mediante un servidor HTTP (`npm run preview`, `npx serve dist`, GitHub Pages, etc.). No se garantiza que funcione abriendo `index.html` con doble clic (`file://`): el almacenamiento local y el service worker dependen del origen.
 
 ### Funcionamiento sin conexión
-No hay CDNs ni recursos remotos: three.js, React y los estilos se empaquetan en `dist/index.html`; modelos, texturas y sonidos de efectos se **generan por código** (la voz usa las voces del dispositivo; sin ellas hay subtítulos). Tras la primera visita sobre HTTPS o `localhost`, el *service worker* (`public/sw.js`) guarda la aplicación y funciona offline (instalable como PWA). Alternativa: copiar la carpeta `dist/` a un equipo y servirla con cualquier servidor estático local.
+No hay CDNs ni recursos remotos: three.js, React y los estilos se empaquetan en `dist/index.html`; el personaje Ribera se incluye en la aplicación y los demás modelos, texturas y efectos de sonido se generan por código (la voz usa las voces del dispositivo; sin ellas hay subtítulos). Tras la primera visita sobre HTTPS o `localhost`, el *service worker* (`public/sw.js`) guarda la aplicación y funciona offline (instalable como PWA). Alternativa: copiar la carpeta `dist/` a un equipo y servirla con cualquier servidor estático local.
 
 ### Publicación en GitHub Pages
 El flujo `.github/workflows/deploy.yml` ejecuta las pruebas y compila con `npx vite build --base=./` (rutas relativas, válido bajo `usuario.github.io/repositorio/`). En el repositorio: *Settings → Pages → Source: GitHub Actions*.
@@ -110,7 +110,8 @@ Rendimiento: geometrías combinadas con color por vértice, materiales compartid
 | --- | --- |
 | Código fuente | MIT (`LICENSE`) |
 | Contenidos educativos originales (textos, actividades, diseño didáctico) | CC BY-NC-SA 4.0 |
-| Modelos 3D (personaje, SINU-01, vagoneta, instrumentos) | Generados por código (`src/world/hero.ts`, `companion.ts`, …); se publican bajo MIT. No hay modelos de terceros |
+| Personaje jugable Ribera | Modelo original articulado en Blender, con fuente editable en `art/Ribera.blend` y versión de juego en `src/assets/ribera.glb` (MIT) |
+| Otros modelos 3D (SINU-01, vagoneta, instrumentos) | Generados por código (`src/world/hero.ts`, `companion.ts`, …); se publican bajo MIT. No hay modelos de terceros |
 | Imágenes y texturas | Generadas por código (canvas/SVG) y un icono SVG original; sin recursos de terceros |
 | Tipografías | Fuentes del sistema; no se distribuyen archivos de fuente |
 | Sonidos | Efectos y música sintetizados con Web Audio (MIT). **La voz de SINU-01 no se distribuye**: la sintetiza el dispositivo con sus voces instaladas (licencia del fabricante) |

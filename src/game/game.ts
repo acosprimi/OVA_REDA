@@ -1,3 +1,4 @@
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as THREE from 'three';
 import { Engine } from '../engine/engine';
 import { Input } from '../engine/input';
@@ -156,7 +157,16 @@ export class Game {
     sc.add(this.mainCircuit.group);
     this.applyMainReveal(true);
     await set(62, 'Construyendo investigador, vagoneta y dron');
-    this.ch = buildCharacter();
+    const avatarUrl = new URL('../assets/ribera.glb', import.meta.url);
+    try {
+      const response = await fetch(avatarUrl);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const avatar = await new GLTFLoader().parseAsync(await response.arrayBuffer(), '');
+      this.ch = buildCharacter(avatar.scene, avatar.animations);
+    } catch (error) {
+      console.warn('No se pudo cargar a Ribera', error);
+      this.ch = buildCharacter();
+    }
     sc.add(this.ch.root);
     this.cart = buildCart();
     sc.add(this.cart.root);

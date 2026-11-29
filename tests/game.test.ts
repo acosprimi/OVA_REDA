@@ -10,11 +10,12 @@ Object.defineProperty(g, 'localStorage', { value: { getItem: (k: string) => stor
 g.matchMedia = () => ({ matches: false });
 g.ResizeObserver = class { observe() {} disconnect() {} };
 // Node exposes navigator as a getter; install a deterministic mock without assigning to it.
-Object.defineProperty(g, 'navigator', { value: { hardwareConcurrency: 8 }, configurable: true, writable: true });
+Object.defineProperty(g, 'navigator', { value: { userAgent: "Sinú Quest game test", hardwareConcurrency: 8 }, configurable: true, writable: true });
 // Frame mocks are unconditional, including when Node already provides navigator.
 g.requestAnimationFrame = () => 0;
 g.cancelAnimationFrame = () => {};
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 
 const run = async () => {
   const { rendererFactory } = await import('../src/engine/engine');
@@ -26,7 +27,31 @@ const run = async () => {
   state.resetProgress();
   const game = new Game();
   const steps: number[] = [];
-  await game.init(canvas, (p) => steps.push(p));
+  const fetchOriginal = globalThis.fetch;
+  globalThis.fetch = async url => new Response(new Uint8Array(await readFile(new URL(String(url)))));
+  try {
+    await game.init(canvas, (p) => steps.push(p));
+  } finally {
+    globalThis.fetch = fetchOriginal;
+  }
+  assert.equal(game.ch.footL.name, 'footL', 'se carga el personaje articulado de Blender');
+  for (const mode of ['idle', 'walk', 'run'] as const) {
+    for (let i = 0; i < 90; i++) {
+      game.ch.pose(mode, 1 / 60, 4);
+      game.ch.root.updateMatrixWorld(true);
+      for (const foot of [game.ch.footL, game.ch.footR]) {
+        const boot = foot.children[0] as import('three').Mesh;
+        const bottom = boot.geometry.boundingBox!.clone().applyMatrix4(boot.matrixWorld).min.y;
+        assert.ok(bottom >= -1e-6, 'la suela queda sobre el plano de apoyo');
+      }
+    }
+  }
+  for (let i = 0; i <= 32; i++) game.ch.pose('board', 1 / 30, 0, i / 32);
+  assert.ok(game.ch.legL.rotation.x < -1.2, 'el clip de embarque llega a la postura sentada');
+  for (let i = 0; i < 18; i++) game.ch.pose('sit', 1 / 30, 0);
+  assert.ok(game.ch.shinL.rotation.x > 1 && game.ch.hips.position.y < .56, 'se mantiene la postura de conducción');
+  for (let i = 0; i < 18; i++) game.ch.pose('idle', 1 / 30, 0);
+  assert.ok(game.ch.hips.position.y > .89, 'al bajar se recupera la postura de pie');
   assert.equal(steps[steps.length - 1], 100); assert.ok(steps.every((v, i) => i === 0 || v >= steps[i - 1]), 'progreso de carga real y monótono');
   game.begin(true);
   assert.equal(state.getState().mode, 'intro', 'V2: una partida nueva empieza con la introducción');

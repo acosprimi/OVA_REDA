@@ -11,19 +11,19 @@ import { Kit, mesh, shareGeo, shareMat, damp } from '../engine/kit';
 export type PoseMode = 'idle' | 'walk' | 'run' | 'sit' | 'board';
 export interface Character {
   root: THREE.Group;
-  hips: THREE.Group;
-  torso: THREE.Group;
-  head: THREE.Group;
-  armL: THREE.Group;
-  armR: THREE.Group;
-  foreL: THREE.Group;
-  foreR: THREE.Group;
-  legL: THREE.Group;
-  legR: THREE.Group;
-  shinL: THREE.Group;
-  shinR: THREE.Group;
-  footL: THREE.Group;
-  footR: THREE.Group;
+  hips: THREE.Object3D;
+  torso: THREE.Object3D;
+  head: THREE.Object3D;
+  armL: THREE.Object3D;
+  armR: THREE.Object3D;
+  foreL: THREE.Object3D;
+  foreR: THREE.Object3D;
+  legL: THREE.Object3D;
+  legR: THREE.Object3D;
+  shinL: THREE.Object3D;
+  shinR: THREE.Object3D;
+  footL: THREE.Object3D;
+  footR: THREE.Object3D;
   phase: number;
   step: number;
   /** Anima. `extra`: para 'board' = progreso 0‑1; para el resto = velocidad angular de giro (rad/s). */
@@ -213,7 +213,7 @@ function make() {
   return g;
 }
 
-export function buildCharacter(): Character {
+function proceduralRig() {
   if (!geos) geos = make();
   const g = geos;
   if (!heroMat) heroMat = shareMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.66, metalness: 0.03 }));
@@ -283,6 +283,86 @@ export function buildCharacter(): Character {
   const [legL, shinL, footL] = leg(1);
   const [legR, shinR, footR] = leg(-1);
 
+  return {root, hips, torso, head, armL, armR, foreL, foreR, legL, legR, shinL, shinR, footL, footR, eyeL, eyeR};
+}
+
+function blenderRig(root: THREE.Group) {
+  function joint(name: string) {
+    const node = root.getObjectByName(name);
+    if (!node) throw new Error(`Falta la articulación ${name} en el personaje`);
+    return node;
+  }
+  root.traverse(node => { if (node instanceof THREE.Mesh) node.castShadow = true; });
+  return {
+    root, hips: joint('hips'), torso: joint('torso'), head: joint('head'),
+    armL: joint('armL'), armR: joint('armR'), foreL: joint('foreL'), foreR: joint('foreR'),
+    legL: joint('legL'), legR: joint('legR'), shinL: joint('shinL'), shinR: joint('shinR'),
+    footL: joint('footL'), footR: joint('footR'), eyeL: joint('eyeL'), eyeR: joint('eyeR'),
+  };
+}
+
+function animatedCharacter(model: THREE.Group, clips: THREE.AnimationClip[]): Character {
+  const rig = blenderRig(model);
+  const mixer = new THREE.AnimationMixer(model);
+  const actions = new Map(clips.map(clip => [clip.name, mixer.clipAction(clip)]));
+  for (const name of ['idle', 'walk', 'run', 'board', 'sit']) {
+    if (!actions.has(name)) throw new Error(`Falta la animación ${name} en Ribera`);
+  }
+  const board = actions.get('board')!;
+  board.setLoop(THREE.LoopOnce, 1);
+  board.clampWhenFinished = true;
+  const feet = [[rig.legL, rig.shinL, rig.footL], [rig.legR, rig.shinR, rig.footR]].map(chain => {
+    const bounds = new THREE.Box3();
+    for (const piece of chain[2].children) {
+      if (!(piece instanceof THREE.Mesh)) continue;
+      piece.geometry.computeBoundingBox();
+      piece.updateMatrix();
+      bounds.union(piece.geometry.boundingBox!.clone().applyMatrix4(piece.matrix));
+    }
+    return {chain, bounds};
+  });
+  const footMatrix = new THREE.Matrix4();
+  const footBounds = new THREE.Box3();
+  let playing: THREE.AnimationAction | undefined;
+  return {
+    ...rig, phase: 0, step: 0,
+    pose(mode, dt, speed, extra = 0) {
+      const action = actions.get(mode)!;
+      const duration = action.getClip().duration;
+      if (playing !== action) {
+        action.reset().play();
+        if (playing) action.crossFadeFrom(playing, 0.12, false);
+        playing = action;
+      }
+      const before = action.time;
+      const moving = mode === 'walk' || mode === 'run';
+      action.paused = mode === 'board';
+      if (action.paused) action.time = THREE.MathUtils.clamp(extra, 0, 1) * duration;
+      if (moving) action.timeScale = THREE.MathUtils.clamp(speed / (mode === 'walk' ? 3.3 : 6.4), 0.65, 1.45);
+      mixer.update(dt);
+      if (mode !== 'sit' && mode !== 'board') {
+        rig.hips.updateMatrix();
+        let lowest = 0;
+        for (const {chain, bounds} of feet) {
+          footMatrix.copy(rig.hips.matrix);
+          for (const joint of chain) {
+            joint.updateMatrix();
+            footMatrix.multiply(joint.matrix);
+          }
+          lowest = Math.min(lowest, footBounds.copy(bounds).applyMatrix4(footMatrix).min.y);
+        }
+        rig.hips.position.y -= lowest;
+      }
+      this.phase = action.time / duration * Math.PI * 2;
+      return moving && (Math.floor(before * 2 / duration) !== Math.floor(action.time * 2 / duration));
+    },
+  };
+}
+
+export function buildCharacter(model?: THREE.Group, clips: THREE.AnimationClip[] = []): Character {
+  if (model) return animatedCharacter(model, clips);
+  const {root, hips, torso, head, armL, armR, foreL, foreR, legL, legR, shinL, shinR, footL, footR, eyeL, eyeR}
+    = proceduralRig();
   let blinkT = 2 + Math.random() * 2;
   let blink = 0;
   let glance = 0;
