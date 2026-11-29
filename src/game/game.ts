@@ -12,7 +12,7 @@ import { audio } from '../audio/audio';
 import {
   getState, setState, subscribe, patchProgress, say, stationComplete, isDone, saveNow, STATION_ITEMS, closePanel, closeScreen, openScreen, TUT_STEPS, s7Open,
 } from '../core/state';
-import { CIRCUIT, ST, ST_ALL, STATION_NAMES, ZONE_X, stDef } from '../world/layout';
+import { CIRCUIT, ST, ST_ALL, STATION_NAMES, ZONE_X, stDef, riverZ } from '../world/layout';
 import { buildRiver, buildSky, buildTerrain, terrainHeight, type RiverBuild, type TerrainBuild } from '../world/terrain';
 import { buildMainTrack, buildTrackVisual, Track, type MainTrack } from '../world/track';
 import { buildZoneScenery, type Fauna } from '../world/vegetation';
@@ -613,6 +613,9 @@ export class Game {
     this.updateDrone(dt, t);
 
     const focus = this.cameraFocus();
+    const rz = riverZ(focus.x);
+    audio.setListener(focus.x, focus.y, focus.z, this.rig.yaw);
+    audio.setRiver(focus.x, 0, rz, Math.max(0.12, 1 - Math.abs(focus.z - rz) / 90));
     this.ambient.update(t, focus);
     this.engine.setSunTarget(focus);
     this.sky.position.copy(this.engine.camera.position);
@@ -742,7 +745,7 @@ export class Game {
     this.ch.root.rotation.y = this.heading;
     const turnRate = dt > 0 ? angleDiff(this.prevHeading, this.heading) / dt : 0;
     this.prevHeading = this.heading;
-    if (this.ch.pose(pose, dt, sp, turnRate) && pose !== 'idle') audio.sfx('step');
+    if (this.ch.pose(pose, dt, sp, turnRate) && pose !== 'idle') audio.step(getState().station === 0 && this.pos.x < -26 ? 'wood' : 'metal');
     if (pose !== 'idle' || Math.abs(look.x) + Math.abs(look.y) > 0.01) this.lastAct = this.engine.time;
     audio.setDrive(0, false);
 
@@ -1186,6 +1189,14 @@ export class Game {
   /* ------------------------------ Introducción cinematográfica ------------------------------ */
   startIntro() {
     const st = ST[0];
+    if (this.introRun) this.skipIntro();
+    this.travelTo(0, true);
+    voice.clear();
+    this.pos.set(-37, st.y, 18);
+    this.heading = Math.PI;
+    this.rig.snap(Math.PI);
+    this.ch.root.position.copy(this.pos);
+    this.ch.root.rotation.y = this.heading;
     const run = { cancelled: false };
     this.introRun = run;
     this.ch.root.visible = true;
@@ -1194,8 +1205,8 @@ export class Game {
     this.droneUntil = 0;
     this.drone.state = 'idle';
     this.drone.idleFor = 99; // dormido hasta la activación
-    this.drone.root.position.set(-19, st.y + 0.8, 8);
-    this.introDroneTarget.set(-19, st.y + 0.8, 8);
+    this.drone.root.position.set(-39, st.y + 0.8, 10);
+    this.introDroneTarget.set(-39, st.y + 0.8, 10);
     void this.runIntro(run);
   }
 
@@ -1203,39 +1214,29 @@ export class Game {
     const st = ST[0];
     const K = (px: number, py: number, pz: number, lx: number, ly: number, lz: number) => ({ p: new THREE.Vector3(px, py, pz), l: new THREE.Vector3(lx, ly, lz) });
     const kf = [
-      K(-72, 26, -80, 10, 4, -24), K(-24, 13, -52, 0, 4, 10), K(24, 7, -2, -5, 3.4, 23), K(-3, 3.4, 14, -10.5, 1.8, 21.5),
-      K(-13, 3.2, 13, -19, 2.6, 8), K(-15.5, 3.5, 12, -19, 3.3, 8), K(-9, 5.5, 12, -5, 3.2, 24), K(0, 3.4, 1.7, 0, 2.5, 7),
+      K(-80, 24, -40, -37, 2.5, 15), K(-49, 8, 1, -37, 2.4, 16),
+      K(-34, 4, 24, -37, 2.5, 17), K(-34, 4, 15, -39, 3.5, 10),
+      K(-41, 5, 17, -38, 3.5, 10), K(-42, 5, 24, -31, 2.7, 14),
     ];
-    const B = 'Base Sinú';
-    const S = 'SINU-01';
-    const beats: { a: number; b: number; sp: string; t: string; act?: string }[] = [
-      { a: 0, b: 1, sp: B, t: 'Bienvenido a la Base Sinú, una estación científica ficticia junto al río Sinú, en el departamento de Córdoba. Tú eres la investigadora o el investigador de campo que acaba de llegar: un estudiante de décimo grado en su primera expedición.' },
-      { a: 1, b: 2, sp: B, t: 'La estación es imaginaria y los datos también: son registros simulados, hechos para aprender, no mediciones reales del río.' },
-      { a: 2, b: 3, sp: B, t: 'Aquí se guardan siete registros del nivel del agua, uno por cada día de la semana. Pero la comunidad educativa los recibió en bruto: nadie sabe todavía qué cambió ni cuándo.' },
-      { a: 3, b: 4, sp: B, t: 'Activando asistente SINU-01.', act: 'wake' },
-      { a: 4, b: 5, sp: S, t: 'Hola, soy SINU-01, tu asistente durante esta expedición.' },
-      { a: 5, b: 6, sp: S, t: 'Ese es el problema: una lista de números no explica nada por sí sola. Para entender cómo cambió el río necesitamos matemáticas: ubicar datos en una gráfica, comparar niveles, calcular variaciones, tasas y rangos.' },
-      { a: 6, b: 6, sp: S, t: 'Tu misión: recorrer seis estaciones, construir y analizar la gráfica, experimentar y, al final, elaborar un informe comprensible para la comunidad educativa. Yo te acompaño con instrucciones breves y subtítulos.' },
-      { a: 6, b: 7, sp: S, t: 'Empecemos con la terminal de diagnóstico: sin nota ni ayudas, solo para saber desde dónde partes. Sigue la línea luminosa.', act: 'go' },
+    const beats = [
+      { a: 0, b: 1, dur: 4, sp: 'Base Sinú', t: 'Río Sinú. Siete registros esperan ser interpretados.' },
+      { a: 2, b: 3, dur: 4, sp: 'Base Sinú', t: 'El monitor encontró datos sin organizar.' },
+      { a: 4, b: 5, dur: 5, sp: 'SINU-01', t: 'Activa el monitor. Luego iremos a la Base.', wake: true },
     ];
     for (let i = 0; i < beats.length && !run.cancelled; i++) {
       const bt = beats[i];
-      const dur = Math.min(9, Math.max(3.6, bt.t.length / 13));
-      this.introSeg = { a: kf[bt.a], b: kf[bt.b], t: 0, dur };
-      if (getState().settings.reducedMotion) this.introSeg.t = dur; // sin desplazamientos de cámara: cortes directos
-      if (bt.act === 'wake') {
-        this.drone.idleFor = 0;
-        this.droneMode('celebrate', 2);
-        this.introDroneTarget.set(-19, st.y + 3.1, 8);
-        this.sparks.burst(new THREE.Vector3(-19, st.y + 1.6, 8), 0x50c8c3, 30);
+      this.introSeg = { a: kf[bt.a], b: kf[bt.b], t: 0, dur: bt.dur };
+      if (getState().settings.reducedMotion) this.introSeg.t = bt.dur;
+      if (bt.wake) {
+        this.drone.idleFor = 0; this.droneMode('talk', bt.dur);
+        this.introDroneTarget.set(-39, st.y + 3.1, 10);
+        this.sparks.burst(new THREE.Vector3(-39, st.y + 2.4, 10), 0x50c8c3, 16);
         audio.sfx('drone');
       }
-      if (bt.act === 'go') this.introDroneTarget.set(-9, st.y + 2.9, 9);
-      if (bt.sp === S && bt.act !== 'wake') this.droneMode('talk', dur);
-      await Promise.all([
-        voice.say(bt.t, { priority: 3, sticky: true, speaker: bt.sp, topic: 'intro', key: 'intro' + i, cooldown: 0, force: true, repeatable: false }),
-        new Promise<void>((res) => (this.introWait = { res, remain: dur })),
-      ]);
+      // El ritmo visual no depende de la duración de la síntesis de voz.
+      voice.clear();
+      void voice.say(bt.t, { priority: 3, speaker: bt.sp, topic: 'intro', key: 'intro' + i, cooldown: 0, force: true, repeatable: false });
+      await new Promise<void>((res) => (this.introWait = { res, remain: bt.dur }));
     }
     if (this.introRun === run) this.finishIntro();
   }
@@ -1271,14 +1272,17 @@ export class Game {
     voice.clear();
     this.introWait?.res();
     this.introWait = null;
-    this.finishIntro();
+    this.finishIntro(true);
   }
 
-  private finishIntro() {
+  private finishIntro(skipped = false) {
     this.introRun = null;
+    voice.clear();
+    if (skipped) { this.pos.set(ST[0].cx, ST[0].y, ST[0].cz + 6); this.heading = 0; }
+    this.resetNav();
     patchProgress(() => ({ introDone: true }));
     this.intro.add(0);
-    this.rig.snap(0);
+    this.rig.snap(skipped ? 0 : Math.PI);
     this.rig.pitch = 0.3;
     this.drone.idleFor = 0;
     this.droneUntil = 0;
@@ -1310,6 +1314,10 @@ export class Game {
     const z = this.zones.get(k);
     if (!z) return null;
     const p = s.progress;
+    if (k === 0 && this.pos.x < -26 && !p.discoveries.includes('registros')) {
+      const it = z.st.interactables.find((i) => i.id === 'mirador');
+      if (it) return { id: it.id, label: it.label, pos: it.pos, r: it.r, cartDist: false };
+    }
     if (k < 5 && stationComplete(p, k)) {
       const cp = this.cart.root.position;
       return { id: 'cart', label: 'Vagoneta', pos: new THREE.Vector3(cp.x, ST[k].y, ST[k].cz + 3.2), r: 5.6, cartDist: true };

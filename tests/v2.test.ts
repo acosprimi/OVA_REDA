@@ -52,7 +52,7 @@ const run = async () => {
   /* ---------- voz y subtítulos ---------- */
   Object.assign(voiceConfig, { cps: 4000, minHoldMs: 20, tailMs: 5 });
   voice._reset();
-  voice.configure({ enabled: true, volume: 0.9, subtitles: true });
+  voice.configure({ enabled: true, volume: 0.9, subtitles: true, minimal: false });
   Object.assign(voiceConfig, { cps: 300, minHoldMs: 500, tailMs: 5 });
   const order: string[] = [];
   const p1 = voice.say('Primer mensaje largo para comprobar subtítulos.', { priority: 1, key: 'a', cooldown: 0 }).then(() => order.push('a'));

@@ -74,7 +74,7 @@ export function IntroOverlay() {
     <div className="absolute inset-0 z-20 pointer-events-none select-none">
       <div className="absolute top-0 inset-x-0 h-[11%] bg-gradient-to-b from-black/70 to-transparent" />
       <div className="absolute bottom-0 inset-x-0 h-[22%] bg-gradient-to-t from-black/75 to-transparent" />
-      <div className="absolute top-3 left-4 text-[#F3EEE0] text-xs tracking-[0.35em] uppercase opacity-90">Base Sinú · Montería, Córdoba</div>
+      <div className="absolute top-3 left-4 text-[#F3EEE0] text-xs tracking-[0.35em] uppercase opacity-90">Río Sinú · Córdoba, Colombia</div>
       <button className={`${ctl} absolute top-3 right-3`} onClick={() => game?.skipIntro()} autoFocus>Omitir introducción (Esc)</button>
       <SubtitleBar bottom="2.2rem" always />
     </div>

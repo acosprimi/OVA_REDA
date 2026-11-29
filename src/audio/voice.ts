@@ -262,6 +262,7 @@ function next() {
   startTick();
 }
 let isUnavailable = false;
+let minimal = false;
 
 /* ------------------------------ API pública ------------------------------ */
 export const voice = {
@@ -271,6 +272,8 @@ export const voice = {
     if (!clean) return Promise.resolve();
     const key = o.key ?? clean;
     const priority = o.priority ?? 1;
+    // V5 · narración mínima: solo instrucciones esenciales (prioridad 3) y retroalimentación/pistas; el resto queda en la pantalla
+    if (minimal && !o.force && priority < 3 && o.topic !== 'feedback' && o.topic !== 'hint' && o.topic !== 'gate') return Promise.resolve();
     const now = clock();
     if (!o.force) {
       const t = lastSpoken.get(key);
@@ -321,7 +324,8 @@ export const voice = {
     if (!m) return Promise.resolve();
     return voice.say(m.text, { key: m.key, priority: 2, topic: 'repeat', speaker: m.speaker, force: true, repeatable: true });
   },
-  configure(p: { enabled?: boolean; volume?: number; subtitles?: boolean }) {
+  configure(p: { enabled?: boolean; volume?: number; subtitles?: boolean; minimal?: boolean }) {
+    if (p.minimal !== undefined) minimal = p.minimal;
     const wasOn = snap.enabled;
     const patch: Partial<VoiceSnapshot> = {};
     if (p.enabled !== undefined) patch.enabled = p.enabled;

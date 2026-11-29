@@ -22,7 +22,12 @@ export interface Settings {
   voice: boolean; // narración por voz de SINU-01
   voiceVolume: number; // volumen independiente de la voz (0–1)
   subtitles: boolean;
+  /** V5 · 'normal': SINU-01 acompaña; 'minimal': solo instrucciones esenciales y retroalimentación */
+  narration: 'normal' | 'minimal';
 }
+
+/** V5 · registro de consulta de un tema de «Contenidos» (para no confundir conocimientos previos con material ya estudiado). */
+export interface ContentRec { at: number; beforeDiag: boolean; demo: boolean; practice: boolean | null }
 
 export interface ItemStat {
   checks: number;
@@ -36,7 +41,7 @@ export interface TracerRec { choice: number; correct: boolean; at: number }
 /** V4 · bitácora del laboratorio (Estación 4): predicción, valores modificados, resultado y explicación del estudiante. */
 export interface S4LogEntry { ex: string; title: string; pred: number | null; predText: string; predOk: boolean | null; values: number[]; result: string; explanation: string; at: number }
 /** Versión del esquema de la partida (4 = V4 con estación 7, trazador y bitácora). Las partidas anteriores se migran sin perder datos. */
-export const SCHEMA = 4;
+export const SCHEMA = 5;
 
 export interface Progress {
   version: 1;
@@ -68,6 +73,11 @@ export interface Progress {
   /** Predicciones de los puntos de control del trazador (clave `plan:punto`). */
   tracer: Record<string, TracerRec>;
   s4Log: S4LogEntry[];
+  /* V5 */
+  /** Temas de «Contenidos» consultados (clave = id del tema). `beforeDiag` queda fijo aunque luego se repasen. */
+  contents: Record<string, ContentRec>;
+  /** Bitácora de expedición: descubrimientos ambientales y hitos (ids únicos, en orden de aparición). */
+  discoveries: string[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -83,6 +93,7 @@ export const DEFAULT_SETTINGS: Settings = {
   voice: true,
   voiceVolume: 0.9,
   subtitles: true,
+  narration: 'minimal',
 };
 
 export const freshProgress = (): Progress => ({
@@ -108,6 +119,8 @@ export const freshProgress = (): Progress => ({
   s7: freshS7(),
   tracer: {},
   s4Log: [],
+  contents: {},
+  discoveries: [],
 });
 
 export interface GameState {
@@ -132,7 +145,7 @@ export const TUT_STEPS = 9;
 
 export const DEBUG = typeof location !== 'undefined' && new URLSearchParams(location.search).get('debug') === '1';
 const KEY = DEBUG ? 'sinuquest.debug.v1' : 'sinuquest.v1';
-const SKEY = 'sinuquest.settings.v1';
+const SKEY = DEBUG ? 'sinuquest.debug.settings.v1' : 'sinuquest.settings.v1';
 
 function load<T>(key: string): T | null {
   try {
@@ -167,6 +180,11 @@ export function mergeProgress(saved: Partial<Progress>): Progress {
   p.s7 = mergeS7(saved.s7);
   p.tracer = saved.tracer && typeof saved.tracer === 'object' ? { ...saved.tracer } : {};
   p.s4Log = Array.isArray(saved.s4Log) ? saved.s4Log.slice(-40) : [];
+  // V5: campos nuevos (las partidas V1–V4 no los tienen)
+  p.contents = saved.contents && typeof saved.contents === 'object' ? { ...saved.contents } : {};
+  p.discoveries = Array.isArray(saved.discoveries) ? saved.discoveries.filter((d) => typeof d === 'string').slice(0, 80) : [];
+  delete (p as unknown as Record<string, unknown>).boatTrips;
+  p.discoveries = p.discoveries.filter((d) => d !== 'lancha');
   p.schema = SCHEMA;
   // una partida V1 con progreso no vuelve a ver la introducción
   if (saved.introDone === undefined && (saved.started || Object.keys(saved.items ?? {}).length)) p.introDone = true;
@@ -214,7 +232,7 @@ export function setState(patch: Partial<GameState> | ((s: GameState) => Partial<
 }
 export function syncVoice() {
   const s = state.settings;
-  voice.configure({ enabled: s.voice, volume: s.voiceVolume, subtitles: s.subtitles });
+  voice.configure({ enabled: s.voice, volume: s.voiceVolume, subtitles: s.subtitles, minimal: s.narration === 'minimal' });
 }
 export const subscribe = (l: () => void) => {
   listeners.add(l);
@@ -246,8 +264,67 @@ export function patchS7(fn: (s: S7Progress) => S7Progress) {
 export function recordTracerAnswer(key: string, choice: number, correct: boolean) {
   patchProgress((p) => (p.tracer[key] ? {} : { tracer: { ...p.tracer, [key]: { choice, correct, at: Date.now() } } }));
 }
+/** V5 · registra que el estudiante consultó un tema. `beforeDiag` se fija la primera vez y no se sobrescribe. */
+export function recordContent(id: string, patch: Partial<Pick<ContentRec, 'demo' | 'practice'>> = {}) {
+  patchProgress((p) => {
+    const prev = p.contents[id];
+    const before = prev ? prev.beforeDiag : !diagnosticDone(p);
+    const next: ContentRec = { at: prev?.at ?? Date.now(), beforeDiag: before, demo: patch.demo ?? prev?.demo ?? false, practice: patch.practice ?? prev?.practice ?? null };
+    const studied = before || p.studiedBeforeDiag ? true : undefined;
+    return { contents: { ...p.contents, [id]: next }, ...(studied && !diagnosticDone(p) ? { studiedBeforeDiag: true } : {}) };
+  });
+}
+/** V5 · añade un descubrimiento a la bitácora (idempotente). Devuelve true si es nuevo. */
+export function discover(id: string): boolean {
+  if (getState().progress.discoveries.includes(id)) return false;
+  patchProgress((p) => ({ discoveries: [...p.discoveries, id] }));
+  return true;
+}
 export function logS4(entry: S4LogEntry) {
   patchProgress((p) => ({ s4Log: [...p.s4Log.filter((e) => e.ex !== entry.ex), entry].slice(-40) }));
+}
+/* ---------------------------- V5 · herramientas de desarrollo ----------------------------
+ * Solo existen en `?debug=1`, que usa un almacenamiento independiente (sinuquest.debug.v1). Fuera de ese modo no hacen nada,
+ * de modo que ningún salto, reinicio o progreso simulado puede contaminar una partida normal. */
+export function devResetItems(ids: string[]) {
+  if (!DEBUG) return;
+  patchProgress((p) => {
+    const items = { ...p.items };
+    ids.forEach((i) => delete items[i]);
+    const diag = { ...p.diag };
+    if (ids.includes('s1_diag')) diag.pre = {};
+    if (ids.includes('s6_post')) diag.post = {};
+    const extra: Partial<Progress> = {};
+    if (ids.includes('s2_points')) { extra.s2Points = Array(7).fill(false); extra.s2Values = Array(7).fill(null); }
+    const f = freshProgress();
+    if (ids.some(i => i.startsWith('s3_'))) { extra.s3Seen = f.s3Seen; extra.tracer = {}; }
+    if (ids.some(i => i.startsWith('s4_'))) { extra.exp = f.exp; extra.expPred = {}; extra.expPredOk = {}; extra.s4Log = []; extra.tracer = {}; }
+    if (ids.includes('s6_claim')) extra.claim = f.claim;
+    if (ids.includes('s6_explain') || ids.includes('s6_report')) extra.report = f.report;
+    let unlocked = 0;
+    while (unlocked < 5 && STATION_ITEMS[unlocked].every(id => items[id]?.done)) unlocked++;
+    return { items, diag, unlocked, ...extra };
+  });
+}
+export const devResetStation = (k: number) => {
+  if (!DEBUG) return;
+  if (k === 6) { patchProgress(() => ({ s7: freshS7(), tracer: {} })); return; }
+  devResetItems(STATION_ITEMS[k] ?? []);
+};
+/** Marca como completadas las estaciones anteriores a `k` (progreso simulado). */
+export function devSimulate(k: number) {
+  if (!DEBUG) return;
+  patchProgress((p) => {
+    const items = { ...p.items };
+    for (let i = 0; i < k; i++) for (const id of STATION_ITEMS[i] ?? []) items[id] = { checks: 1, wrong: 0, hints: 0, done: true };
+    return { items, unlocked: Math.min(5, k), s2Points: k > 1 ? Array(7).fill(true) : p.s2Points, introDone: true, started: true };
+  });
+}
+export function devResetAll() {
+  if (!DEBUG) return;
+  try { localStorage.removeItem(KEY); } catch { /* noop */ }
+  setState({ progress: { ...freshProgress(), started: true }, hasSave: false });
+  saveNow();
 }
 export function resetProgress() {
   voice.clear();

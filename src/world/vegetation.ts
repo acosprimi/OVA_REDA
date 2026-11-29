@@ -82,6 +82,7 @@ export function buildZoneScenery(zone: number, q: QualityCfg): Fauna {
       if (Math.abs(z - tl.z) < (key === 'grass' ? 3.5 : 7)) continue;
       let blocked = false;
       for (const s of ST) if (Math.abs(x - s.cx) < 34 && z > s.cz - 6 && z < s.cz + DECK.z1 + 8) blocked = true;
+      if (x > -49 && x < -25 && z > -2 && z < 34) blocked = true; // mirador inicial
       if (blocked) continue;
       const y = terrainHeight(x, z);
       if (y < -0.2) continue;

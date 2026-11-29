@@ -139,7 +139,7 @@ export class StationBase {
     for (let x = -DECK.x + 1; x <= DECK.x - 1; x += 4) k.box(0.1, 1.1, 0.1, 0x9aa5a8, x, 0.55, DECK.z1 - 0.3);
     k.box(DECK.x * 2, 0.07, 0.07, 0x50c8c3, 0, 1.1, DECK.z1 - 0.3);
     k.box(DECK.x * 2, 0.05, 0.05, 0x9aa5a8, 0, 0.6, DECK.z1 - 0.3);
-    for (const sx of [-1, 1]) {
+    for (const sx of (this.index === 0 ? [1] : [-1, 1])) {
       for (let z = DECK.z0 + 4; z <= DECK.z1 - 0.3; z += 4) k.box(0.1, 1.1, 0.1, 0x9aa5a8, sx * (DECK.x - 0.3), 0.55, z);
       k.box(0.07, 0.07, dw, 0x50c8c3, sx * (DECK.x - 0.3), 1.1, cz);
     }

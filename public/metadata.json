@@ -3,7 +3,7 @@
   "identificador": "sinu-quest-la-ruta-de-los-datos",
   "titulo": "Sinú Quest: La ruta de los datos",
   "titulo_objeto": "Aprendiendo a interpretar los niveles del río Sinú",
-  "version": "4.1.0",
+  "version": "5.1.0",
   "idioma": "es-CO",
   "descripcion": "Objeto Virtual de Aprendizaje en forma de videojuego web 3D. El estudiante construye, recorre, analiza, transforma y argumenta con gráficas de líneas a partir de siete registros SIMULADOS del nivel de un río. Incluye asistente SINU-01 con voz y subtítulos, diagnóstico inicial, verificación final equivalente y evidencia revisable por el docente. V4: la vagoneta se convierte en un trazador de funciones durante la conducción real (estaciones 3 y 4) y se añade la estación 7 opcional «Centro de modelación matemática» (funciones constante, lineal, por tramos, cuadrática y modelación crítica).",
   "aviso_datos": "Los datos son simulados con fines educativos y no representan mediciones reales del río Sinú. La infraestructura científica y ferroviaria es ficticia.",

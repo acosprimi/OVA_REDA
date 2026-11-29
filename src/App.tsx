@@ -1,9 +1,12 @@
 import { useEffect, useRef } from 'react';
-import { clearScreens, getState, patchProgress, resetProgress, setState, updateSettings, useStore } from './core/state';
+import { DEBUG, clearScreens, getState, patchProgress, resetProgress, setState, updateSettings, useStore } from './core/state';
 import { Game, setGame, game } from './game/game';
 import { audio } from './audio/audio';
 import { resolveQuality } from './core/config';
-import { Credits, Contents, DebugScreen, ExpeditionMap, Help, Hub, Journal, Loading, Menu, PauseMenu, Settings } from './ui/Screens';
+import { Credits, ExpeditionMap, Help, Hub, Journal, Loading, PauseMenu, Settings } from './ui/Screens';
+import { Menu } from './ui/MainMenu';
+import { Contents } from './ui/Contents';
+import { DebugScreen } from './ui/DevPanel';
 import { Hud } from './ui/Hud';
 import { TouchControls } from './ui/Touch';
 import { DronePanel, RecordsPanel, RulerPanel, SensorPanel, TerminalPanel } from './ui/activities/S1';
@@ -67,7 +70,7 @@ export default function App() {
   useEffect(() => {
     setState({ webgl: hasWebGL() });
     syncVoice();
-    try { if (!localStorage.getItem('sinuquest.settings.v1')) updateSettings({ reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches }); } catch { /* almacenamiento no disponible */ }
+    try { if (!localStorage.getItem(DEBUG ? 'sinuquest.debug.settings.v1' : 'sinuquest.settings.v1')) updateSettings({ reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches }); } catch { /* almacenamiento no disponible */ }
     // V4 · el service worker solo se registra en producción (HTTPS/localhost); en desarrollo se elimina para no servir copias viejas.
     if ('serviceWorker' in navigator) {
       if (import.meta.env.PROD && location.protocol.startsWith('http')) {
@@ -95,7 +98,11 @@ export default function App() {
     voice.unlock();
     audio.setVolumes(settings.music, settings.ambience, settings.sfx);
     clearScreens();
-    if (fresh) { const studied = getState().progress.studiedBeforeDiag; resetProgress(); if (studied) patchProgress(() => ({ studiedBeforeDiag: true })); }
+    if (fresh) { const { studiedBeforeDiag, contents } = getState().progress; resetProgress(); if (studiedBeforeDiag || Object.keys(contents).length) {
+        // en la nueva expedición todo lo consultado ocurrió ANTES de su diagnóstico
+        const carried = Object.fromEntries(Object.entries(contents).map(([k, v]) => [k, { ...v, beforeDiag: true }]));
+        patchProgress(() => ({ studiedBeforeDiag: true, contents: carried }));
+      } }
     else patchProgress(() => ({ started: true }));
     try {
       if (!game) {
@@ -103,6 +110,7 @@ export default function App() {
         const g = new Game();
         await g.init(canvasRef.current!, (pct, label) => setState({ loading: { pct, label } }));
         setGame(g);
+        if (DEBUG) (window as unknown as { __sq: unknown }).__sq = { game: g, getState, setState };
       } else if (game.q.id !== resolveQuality(getState().settings.quality)) game.setQuality(resolveQuality(getState().settings.quality));
       game!.input.sensitivity = getState().settings.sensitivity;
       game!.begin(fresh);

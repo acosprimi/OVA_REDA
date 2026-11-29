@@ -113,6 +113,7 @@ const run = async () => {
   // Subtítulos e interfaz de HUD
   Object.assign((await import('../src/audio/voice')).voiceConfig, { cps: 30, minHoldMs: 300 });
   voice._reset();
+  voice.configure({ minimal: false }); // este caso prueba la narración completa
   await mount(h(SubtitleBar, { bottom: '1rem' }));
   void voice.say('Hola, soy SINU-01.', { key: 'ui1', cooldown: 0 });
   await act(async () => { await new Promise((r) => setTimeout(r, 120)); });

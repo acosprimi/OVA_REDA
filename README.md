@@ -1,3 +1,7 @@
+# Actualización V5.1 — fusión sobre V4.1
+
+Consulta `CAMBIOS_FUSION.md` para ver el alcance, la introducción y las limitaciones de validación.
+
 # Sinú Quest: La ruta de los datos
 
 **Aprendiendo a interpretar los niveles del río Sinú** — Objeto Virtual de Aprendizaje (OVA) en forma de videojuego web 3D para estudiantes de grado décimo (15–17 años), área de Matemáticas, componente *pensamiento aleatorio y sistemas de datos*. Contexto: Institución Educativa Ribera del Sinú (hipotética), Montería, Córdoba, Colombia. Idioma: español. Duración estimada: 25–35 min.
