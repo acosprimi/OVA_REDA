@@ -37,7 +37,7 @@ export const PANEL_INTRO: Record<string, { full: string; short: string }> = {
     short: 'Ordena de lunes a domingo.',
   },
   s1_terminal: {
-    full: 'Carga los siete registros en la terminal para abrir la salida ferroviaria.',
+    full: 'Carga los siete registros en la terminal para habilitar la siguiente estación.',
     short: 'Carga los siete registros.',
   },
   s2_console: {
@@ -62,7 +62,7 @@ export const PANEL_INTRO: Record<string, { full: string; short: string }> = {
   s5_c4: { full: 'Sube o baja el pistón hidráulico: el extremo del puente se mueve con él. Llévalo al nivel del domingo, deja rodar la bola de prueba y describe el tramo: si baja, es una disminución y su variación es negativa.', short: 'Ajusta el pistón; interpreta la disminución.' },
   s5_c5: { full: 'Mueve el regulador A hasta el nivel máximo y el B hasta el mínimo: dos planos de luz cruzan la maqueta. La columna entre ellos es el rango: máximo menos mínimo.', short: 'A en el máximo, B en el mínimo; calcula el rango.' },
   s6_claim: {
-    full: `Una afirmación dice que el río creció toda la semana porque el domingo superó al lunes. Compruébala con los datos: hubo ${OFF.dec} intervalos de disminución.`,
+    full: 'Comprueba la afirmación: compara el inicio y el final y revisa todos los intervalos antes de decidir.',
     short: 'Comprueba la afirmación con los datos.',
   },
   s6_explain: {
@@ -97,6 +97,6 @@ export const TUTORIAL: TutStep[] = [
   { id: 'route', title: 'Seguir la ruta luminosa', kb: 'Sigue la línea cian del suelo hasta la terminal de diagnóstico. Pulsa R para verla otra vez.', touch: 'Sigue la línea cian del suelo hasta la terminal de diagnóstico. El botón «Camino» la muestra otra vez.', say: 'La línea luminosa te lleva a la terminal de diagnóstico. Yo me adelanto para señalarte el camino.' },
   { id: 'use', title: 'Usar un instrumento', kb: 'Acércate a la terminal y pulsa E para usarla.', touch: 'Acércate a la terminal y toca «Usar».', say: 'Cuando aparezca el aviso, usa el instrumento.' },
   { id: 'journal', title: 'Diario científico', kb: 'Abre el diario con J o con el botón del libro.', touch: 'Toca el botón del libro para abrir el diario.', say: 'Tus descubrimientos se guardan en el diario científico. Ábrelo.' },
-  { id: 'board', title: 'Vagoneta', kb: 'Termina la estación, acércate a la vagoneta y pulsa F para subir.', touch: 'Acércate a la vagoneta y toca «Subir».', say: 'La salida está abierta. Sube a la vagoneta.', needsComplete: true },
+  { id: 'board', title: 'Vagoneta', kb: 'Termina la estación, acércate a la vagoneta y pulsa F para subir.', touch: 'Acércate a la vagoneta y toca «Subir».', say: 'Puedes usar la vagoneta para practicar o continuar desde el mapa.', needsComplete: true },
   { id: 'drive', title: 'Acelerar y frenar', kb: 'Mantén W para acelerar y S para frenar.', touch: 'Mantén «Acelerar» y luego «Frenar».', say: 'Acelera con suavidad y frena antes de llegar a la estación.', needsComplete: true },
 ];

@@ -129,3 +129,32 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-are
   .sq-menu-item { min-height: 40px; padding-top: .1rem; padding-bottom: .1rem; font-size: 1.2rem; }
   .sq-menu-wrap nav { max-width: 16rem; }
 }
+
+/* ---------------- V6 · aspectos de instrumento por estación (solo fondos y bordes: el texto sigue siendo claro) ---------------- */
+.panel[data-skin='terminal'] { background-color: rgba(5, 22, 18, .94); border-color: #7ee08a99; font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace; background-image: repeating-linear-gradient(0deg, rgba(126,224,138,.05) 0 1px, transparent 1px 3px); }
+.panel[data-skin='terminal'] .sq-head { background: #04140f; border-bottom: 1px dashed #7ee08a88; }
+.panel[data-skin='terminal'] .sq-head h2 { color: #7ee08a; letter-spacing: .04em; }
+.panel[data-skin='instrument'] { background-color: rgba(24, 36, 38, .95); border: 2px solid #E8B763; border-radius: 1rem; box-shadow: inset 0 0 0 4px rgba(232,183,99,.12), 0 18px 40px rgba(0,0,0,.45); }
+.panel[data-skin='instrument'] .sq-head { background: linear-gradient(180deg, #3a3426, #232b2a); border-bottom: 3px solid #E8B763; }
+.panel[data-skin='notebook'] { background-color: rgba(22, 38, 40, .95); border: 2px dashed #E8B763aa; background-image: linear-gradient(90deg, transparent 2.6rem, rgba(216,106,138,.45) 2.6rem 2.7rem, transparent 2.7rem), repeating-linear-gradient(0deg, transparent 0 27px, rgba(243,238,224,.07) 27px 28px); }
+.panel[data-skin='notebook'] .sq-head, .panel[data-skin='observatory'] .sq-head { background: transparent; }
+.panel[data-skin='notebook'] .sq-head h2 { font-family: var(--font-display); font-style: italic; }
+.panel[data-skin='blueprint'] { background-color: rgba(8, 30, 56, .94); border-color: #6fb7ff; background-image: linear-gradient(rgba(111,183,255,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(111,183,255,.1) 1px, transparent 1px); background-size: 24px 24px; }
+.panel[data-skin='blueprint'] .sq-head { background: rgba(6, 22, 42, .96); border-bottom: 1px solid #6fb7ff88; }
+.panel[data-skin='blueprint'] .sq-head h2 { color: #bfe0ff; letter-spacing: .06em; text-transform: uppercase; font-size: 1.05rem; }
+.panel[data-skin='rails'] { background-color: rgba(30, 32, 34, .95); border-color: #c7c1b0; border-top: 10px solid transparent; border-image: repeating-linear-gradient(135deg, #E8B763 0 12px, #1b1d1f 12px 24px) 10; }
+.panel[data-skin='rails'] .sq-head { background: #1b1d1f; }
+.panel[data-skin='lab'] { background-color: rgba(7, 44, 58, .93); border-color: #6fd6ee; border-radius: 1.6rem; box-shadow: 0 0 0 3px rgba(111,214,238,.15), 0 20px 44px rgba(0,0,0,.4); }
+.panel[data-skin='lab'] .sq-head { background: rgba(5, 36, 48, .97); border-bottom: 1px solid #6fd6ee66; }
+.panel[data-skin='lab'] .sq-head h2 { color: #8fe9ff; }
+.panel[data-skin='industrial'] { background-color: rgba(38, 42, 44, .96); border: 3px solid #8b949a; border-radius: .6rem; background-image: radial-gradient(circle at 10px 10px, #aeb6bb 2px, transparent 3px), radial-gradient(circle at calc(100% - 10px) 10px, #aeb6bb 2px, transparent 3px); }
+.panel[data-skin='industrial'] .sq-head { background: repeating-linear-gradient(135deg, #2b2f31 0 14px, #34393b 14px 28px); border-bottom: 3px solid #E8B763; }
+.panel[data-skin='observatory'] { background-color: rgba(18, 22, 46, .95); border-color: #c8b6ff99; background-image: radial-gradient(1px 1px at 20% 30%, #fff8 50%, transparent 51%), radial-gradient(1px 1px at 70% 60%, #fff8 50%, transparent 51%), radial-gradient(1.5px 1.5px at 40% 85%, #fffa 50%, transparent 51%); }
+.panel[data-skin='observatory'] .sq-head h2 { color: #E8B763; font-family: var(--font-display); }
+.panel[data-skin='model'] { background-color: rgba(34, 24, 58, .95); border-color: #b79cff; }
+.panel[data-skin='model'] .sq-head { background: rgba(26, 18, 46, .97); }
+.panel[data-skin='model'] .sq-head h2 { color: #d7c6ff; }
+/* transición portada → aventura */
+.sq-leave { animation: sq-leave .7s ease forwards; }
+@keyframes sq-leave { to { opacity: 0; filter: blur(6px); transform: scale(1.04); } }
+.reduce-motion .sq-leave { animation: none; opacity: 0; }

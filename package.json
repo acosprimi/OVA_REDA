@@ -1,7 +1,7 @@
 {
   "name": "sinu-quest-la-ruta-de-los-datos",
   "private": true,
-  "version": "5.1.0",
+  "version": "6.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "postbuild": "node scripts/stamp-sw.mjs",
-    "test": "tsx tests/math.test.ts && tsx tests/world.test.ts && tsx tests/game.test.ts && tsx tests/v2.test.ts && tsx tests/v3.test.ts && tsx tests/ui.test.tsx && tsx tests/functions.test.ts && tsx tests/tracer.test.ts && tsx tests/station7.test.tsx && tsx tests/recovery.test.ts && tsx tests/fusion.test.ts",
+    "test": "tsx tests/math.test.ts && tsx tests/world.test.ts && tsx tests/game.test.ts && tsx tests/v2.test.ts && tsx tests/v3.test.ts && tsx tests/ui.test.tsx && tsx tests/functions.test.ts && tsx tests/tracer.test.ts && tsx tests/station7.test.tsx && tsx tests/recovery.test.ts && tsx tests/fusion.test.ts && tsx tests/v6.test.ts && tsx tests/fusion61.test.ts",
     "check": "npm run typecheck && npm test"
   },
   "dependencies": {

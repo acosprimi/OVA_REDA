@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Kit, mesh, shareGeo, shareMat, damp } from '../engine/kit';
+import { Kit, mats, mesh, shareGeo, shareMat, damp } from '../engine/kit';
 
 /**
  * Investigador de campo de la Base Sinú (V2).
@@ -9,6 +9,8 @@ import { Kit, mesh, shareGeo, shareMat, damp } from '../engine/kit';
  * Geometría procedural con color por vértice y sombreado suave; una sola copia compartida de geometrías.
  */
 export type PoseMode = 'idle' | 'walk' | 'run' | 'sit' | 'board';
+/** V6 · gestos aditivos sobre el reposo del GLB original (no se modifican ni se reemplazan los clips de Ribera). */
+export type Gesture = 'observe' | 'curious' | 'listen' | 'interact' | 'write' | 'cheer';
 export interface Character {
   root: THREE.Group;
   hips: THREE.Object3D;
@@ -28,6 +30,10 @@ export interface Character {
   step: number;
   /** Anima. `extra`: para 'board' = progreso 0‑1; para el resto = velocidad angular de giro (rad/s). */
   pose(mode: PoseMode, dt: number, speed: number, extra?: number): boolean;
+  /** V6 · gesto contextual que se mezcla suavemente con el reposo. `null` lo apaga. */
+  gesture(g: Gesture | null): void;
+  /** V6 · gesto activo y peso de mezcla (0‑1), para pruebas. */
+  gestureState(): { name: Gesture | null; weight: number };
 }
 
 const SKIN = 0xa56c49;
@@ -324,8 +330,46 @@ function animatedCharacter(model: THREE.Group, clips: THREE.AnimationClip[]): Ch
   const footMatrix = new THREE.Matrix4();
   const footBounds = new THREE.Box3();
   let playing: THREE.AnimationAction | undefined;
+  /* V6 · libreta de campo: se muestra solo mientras Ribera escribe */
+  const notebook = new THREE.Group();
+  notebook.add(new THREE.Mesh(shareGeo(new Kit().box(0.19, 0.03, 0.27, TEAL, 0, 0, 0, 0, 0, 0).box(0.17, 0.034, 0.25, CREAM, 0.005, 0.002, 0).box(0.02, 0.04, 0.27, AMBER, -0.09, 0, 0).build()), mats.solid()));
+  notebook.position.set(0, -0.3, 0.07);
+  notebook.visible = false;
+  rig.foreL.add(notebook);
+  let gTarget: Gesture | null = null;
+  let gCur: Gesture | null = null;
+  let gW = 0;
+  let gT = 0;
+  const applyGesture = (dt: number, idle: boolean) => {
+    const want = idle ? gTarget : null;
+    // salida suave del gesto anterior antes de entrar al nuevo (sin saltos)
+    if (gCur !== want) { gW = Math.max(0, gW - dt * 3.2); if (gW <= 0.001) { gCur = want; gT = 0; } }
+    else gW = Math.min(1, gW + dt * 3.2);
+    notebook.visible = gCur === 'write' && gW > 0.05;
+    if (!gCur || gW <= 0.001) return;
+    gT += dt;
+    const w = gW * gW * (3 - 2 * gW);
+    const A = (o: THREE.Object3D, ax: 'x' | 'y' | 'z', v: number) => { o.rotation[ax] += v * w; };
+    const t = gT;
+    switch (gCur) {
+      case 'observe': // mano a modo de visera, cabeza que barre el horizonte
+        A(rig.armR, 'x', -1.15); A(rig.foreR, 'x', -1.9); A(rig.head, 'x', -0.06); A(rig.head, 'y', Math.sin(t * 0.7) * 0.35); A(rig.torso, 'x', 0.03); break;
+      case 'curious': // se inclina hacia el aparato, ladea la cabeza y se lleva la mano al mentón
+        A(rig.torso, 'x', 0.14); A(rig.head, 'z', 0.2 + Math.sin(t * 1.6) * 0.03); A(rig.head, 'x', 0.1); A(rig.armR, 'x', -0.65); A(rig.foreR, 'x', -1.85 + Math.sin(t * 1.3) * 0.05); A(rig.armL, 'x', -0.12); break;
+      case 'listen': // escucha atenta
+        A(rig.head, 'z', -0.1); A(rig.head, 'x', -0.04 + Math.sin(t * 1.1) * 0.02); A(rig.torso, 'x', 0.03); A(rig.armL, 'x', -0.1); A(rig.armR, 'x', -0.1); break;
+      case 'interact': // ambas manos al instrumento
+        A(rig.torso, 'x', 0.1); A(rig.head, 'x', 0.12); A(rig.armR, 'x', -0.95); A(rig.foreR, 'x', -0.45 + Math.sin(t * 5) * 0.07); A(rig.armL, 'x', -0.75); A(rig.foreL, 'x', -0.5 + Math.sin(t * 4.2 + 1) * 0.05); break;
+      case 'write': // libreta en la izquierda, escribe con la derecha
+        A(rig.torso, 'x', 0.13); A(rig.head, 'x', 0.38); A(rig.armL, 'x', -0.95); A(rig.foreL, 'x', -0.85); A(rig.armR, 'x', -0.85); A(rig.foreR, 'x', -1.05 + Math.sin(t * 13) * 0.05); A(rig.foreR, 'z', Math.sin(t * 9) * 0.05); break;
+      case 'cheer': // celebración: brazos en alto y pequeño rebote
+        A(rig.armR, 'z', -2.45 + Math.sin(t * 9) * 0.1); A(rig.armL, 'z', 2.45 - Math.sin(t * 9) * 0.1); A(rig.head, 'x', -0.14); A(rig.torso, 'x', -0.05); break;
+    }
+  };
   return {
     ...rig, phase: 0, step: 0,
+    gesture(g) { gTarget = g; },
+    gestureState() { return { name: gCur, weight: gW }; },
     pose(mode, dt, speed, extra = 0) {
       const action = actions.get(mode)!;
       const duration = action.getClip().duration;
@@ -340,6 +384,7 @@ function animatedCharacter(model: THREE.Group, clips: THREE.AnimationClip[]): Ch
       if (action.paused) action.time = THREE.MathUtils.clamp(extra, 0, 1) * duration;
       if (moving) action.timeScale = THREE.MathUtils.clamp(speed / (mode === 'walk' ? 3.3 : 6.4), 0.65, 1.45);
       mixer.update(dt);
+      applyGesture(dt, mode === 'idle');
       if (mode !== 'sit' && mode !== 'board') {
         rig.hips.updateMatrix();
         let lowest = 0;
@@ -352,6 +397,7 @@ function animatedCharacter(model: THREE.Group, clips: THREE.AnimationClip[]): Ch
           lowest = Math.min(lowest, footBounds.copy(bounds).applyMatrix4(footMatrix).min.y);
         }
         rig.hips.position.y -= lowest;
+        if (gCur === 'cheer') rig.hips.position.y += Math.abs(Math.sin(gT * 6)) * 0.07 * gW;
       }
       this.phase = action.time / duration * Math.PI * 2;
       return moving && (Math.floor(before * 2 / duration) !== Math.floor(action.time * 2 / duration));
@@ -372,6 +418,8 @@ export function buildCharacter(model?: THREE.Group, clips: THREE.AnimationClip[]
 
   const c: Character = {
     root, hips, torso, head, armL, armR, foreL, foreR, legL, legR, shinL, shinR, footL, footR, phase: 0, step: 0,
+    gesture() { /* el personaje procedural de reserva no usa gestos */ },
+    gestureState() { return { name: null, weight: 0 }; },
     pose(mode, dt, speed, extra = 0) {
       time += dt;
       let stepped = false;

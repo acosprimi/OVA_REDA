@@ -4,6 +4,7 @@ import { OFFICIAL_CM } from '../../data/riverData';
 import { discover, getState, openPanel, say } from '../../core/state';
 import { crate, consoleDesk, holoDisc, solarPanel, table, tank, pole } from '../props';
 import { StationBase, type StationCtx } from './common';
+import { buildMirador, MIRADOR } from './mirador';
 
 /** Estación 1 · Base Sinú: centro de operaciones junto al río. */
 export function buildS1(ctx: StationCtx): StationBase {
@@ -11,36 +12,33 @@ export function buildS1(ctx: StationCtx): StationBase {
   s.deck(false);
 
   // Mirador independiente del pabellón científico, unido a la Base por una pasarela peatonal.
-  s.bounds.minx = -44 + 0.4;
   const mk = new Kit().box(18, 1.2, 27.6, 0x725638, -35, -0.6, 16.2);
   for (let x = -43; x < -26; x += 1.2) mk.box(0.035, 0.025, 27.6, 0x503e2c, x, 0.01, 16.2);
   for (const z of [2.7, 29.7]) {
     mk.box(18, 0.11, 0.12, 0x2a4f52, -35, 1.05, z);
     for (let x = -43; x <= -27; x += 4) mk.box(0.12, 1.1, 0.12, 0x6c533b, x, 0.55, z);
   }
-  mk.box(0.12, 0.11, 27, 0x2a4f52, -43.7, 1.05, 16.2);
-  for (let z = 4; z <= 29; z += 4) mk.box(0.12, 1.1, 0.12, 0x6c533b, -43.7, 0.55, z);
-  // Siete marcas apagadas en el monitor: no se muestran respuestas del diagnóstico.
-  mk.box(0.45, 1.6, 0.45, 0x2a4f52, -39, 0.8, 10).box(3.4, 1.75, 0.28, 0x122d30, -39, 2.25, 10);
-  for (let i = 0; i < 7; i++) mk.box(0.31, 0.44, 0.04, 0xe8b763, -40.25 + i * 0.42, 2.25, 10.16);
+  // baranda oeste con apertura para el sendero que viene del mirador (z 8.6–13)
+  mk.box(0.12, 0.11, 5.9, 0x2a4f52, -43.7, 1.05, 5.65).box(0.12, 0.11, 16.7, 0x2a4f52, -43.7, 1.05, 21.35);
+  for (const z of [4, 8, 13.4, 17, 21, 25, 29]) mk.box(0.12, 1.1, 0.12, 0x6c533b, -43.7, 0.55, z);
+  mk.box(0.16, 1.6, 0.16, 0xe8b763, -43.7, 0.8, 8.5).box(0.16, 1.6, 0.16, 0xe8b763, -43.7, 0.8, 13.1);
+  // Plaza de entrada: letrero y el inicio del sendero que llega desde el mirador científico (zona independiente al oeste)
+  mk.box(0.45, 1.6, 0.45, 0x2a4f52, -29, 0.8, 8);
   s.group.add(mesh(shareGeo(mk.build()), mats.metal(), ctx.q.shadows, true));
-  const sign = labelSprite('MIRADOR · SIETE REGISTROS', 4.5, undefined, 512, 96);
-  s.add(sign, -39, 10, 3.7);
-  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), new THREE.MeshBasicMaterial({ color: 0xe8b763 }));
-  s.add(lamp, -39, 10.2, 3.25);
-  s.col(-39, 10, 3.5, 0.7, 3.2);
-  s.interact('mirador', 'Activar monitor de registros', -39, 12, 3.3, () => {
+
+  // V6 · Mirador científico independiente: instrumento de monitoreo, sendero de madera y puente (ver mirador.ts)
+  const mir = buildMirador(s);
+  s.interact('mirador', 'Activar el instrumento de monitoreo', MIRADOR.instrument.x, MIRADOR.instrument.z + 3.4, 3.3, () => {
     if (discover('registros')) {
-      ctx.sfx('scan'); ctx.droneMode('celebrate', 2); ctx.sparks(s.w(-39, 10, 2.5), 0x50c8c3, 15);
-      say('Encontramos siete registros sin organizar. Sigue la ruta hasta la terminal de diagnóstico.', { topic: 'arrival', priority: 3, force: true });
+      ctx.sfx('scan'); ctx.droneMode('celebrate', 2); ctx.sparks(mir.holoPos, 0x50c8c3, 18);
     }
   });
-  s.updaters.push((_dt, t) => {
-    const done = getState().progress.discoveries.includes('registros');
-    lamp.material.color.setHex(done ? 0x50c8c3 : 0xe8b763);
-    lamp.scale.setScalar(done || getState().settings.reducedMotion ? 1 : 1 + 0.2 * Math.sin(t * 4));
-  });
 
+  // V6 · encuadres de cámara para los paneles acoplados (el escenario sigue visible junto al instrumento)
+  s.focusPts.sensor = { cam: [9.6, 3.6, 3.4], look: [14, 4.4, 9.5] };
+  s.focusPts.ruler = { cam: [16.8, 3.4, 4.6], look: [20.8, 3.5, 10] };
+  s.focusPts.records = { cam: [-10.5, 3.8, 14.2], look: [-10.5, 1.4, 21.5] };
+  s.focusPts.terminal = { cam: [-5, 3.2, 20.2], look: [-5, 2.0, 27.2] };
 
   // Pabellón científico: madera, metal y cristal
   const pk = new Kit();

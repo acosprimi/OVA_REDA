@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { coordinateMatches } from '../../data/fusion61';
 import { DAYS, DAYS_SHORT, OFFICIAL_CM, fmtM } from '../../data/riverData';
 import { getMech, setMech, useFocus, useKeys } from '../../core/mech';
 import { markDone, patchProgress, recordCheck, useStore, say, isDone, closePanel } from '../../core/state';
@@ -10,7 +11,7 @@ export function S2Panel() {
   const pointsDone = useDone('s2_points');
   const [tab, setTab] = useState<'axes' | 'points'>(axesDone ? 'points' : 'axes');
   return (
-    <Shell title="Taller de coordenadas" subtitle={tab === 'points' ? 'Ubica cada pieza del riel: los brazos ejecutan tu decisión' : 'Ejes, unidades y construcción de la gráfica de línea'} wide={tab !== 'points'} dock={tab === 'points'}>
+    <Shell title="Taller de coordenadas" subtitle={tab === 'points' ? 'Ubica cada pieza del riel: los brazos ejecutan tu decisión' : 'Ejes, unidades y construcción de la gráfica de línea'} dock help="El primer valor corresponde al día y el segundo a la altura en metros.">
       <div role="tablist" className="flex gap-2">
         <Btn kind={tab === 'axes' ? 'primary' : 'ghost'} onClick={() => setTab('axes')}>1 · Ejes y unidades {axesDone ? '(listo)' : ''}</Btn>
         <Btn kind={tab === 'points' ? 'primary' : 'ghost'} disabled={!axesDone} onClick={() => setTab('points')}>2 · Ubicar los 7 puntos {pointsDone ? '(listo)' : ''}</Btn>
@@ -24,49 +25,68 @@ function Axes({ onDone }: { onDone: () => void }) {
   const done = useDone('s2_axes');
   const [step, setStep] = useState(0);
   const [axis, setAxis] = useState<'x' | 'y' | null>(null);
-  const [ans, setAns] = useState<string | null>(null);
-  const [fb, setFb] = useState<{ ok: boolean | null; text: string }>({ ok: null, text: 'Toca o haz clic sobre el eje que se te pide en la gráfica de ejemplo.' });
+  const [probe, setProbe] = useState<{ day: number; cm: number }>({ day: 0, cm: 260 });
+  const [fb, setFb] = useState<{ ok: boolean | null; text: string }>({ ok: null, text: 'Toca directamente sobre el eje horizontal en el plano.' });
   const prompts = [
-    'Paso 1: toca el EJE HORIZONTAL (el que va de izquierda a derecha).',
-    'Paso 2: toca el EJE VERTICAL (el que va de abajo hacia arriba).',
-    'Paso 3: ¿qué unidad usa el eje vertical?',
-    'Paso 4: ¿qué representa el eje horizontal?',
-    'Paso 5: la coordenada (Miércoles; 3,3 m) significa…',
+    '1/5 · Toca el EJE HORIZONTAL en la gráfica.',
+    '2/5 · Toca el EJE VERTICAL en la gráfica.',
+    '3/5 · Asigna la etiqueta correcta al eje vertical:',
+    '4/5 · Asigna la magnitud del eje horizontal:',
+    '5/5 · Ubica directamente el punto (Mié; 3,3 m) en el plano:',
   ];
   const advance = (ok: boolean, good: string, bad: string) => {
     recordCheck('s2_axes', ok);
     audio.sfx(ok ? 'ok' : 'err');
     setFb({ ok, text: ok ? good : bad });
     if (ok) {
-      setAns(null);
-      if (step === 4) { markDone('s2_axes'); say('Ejes dominados. Ahora ubica los siete puntos.'); onDone(); } else setStep(step + 1);
+      if (step === 4) { markDone('s2_axes'); say('Ejes listos. Ahora ensambla los siete puntos.'); onDone(); } else setStep(step + 1);
     }
   };
   const onAxis = (a: 'x' | 'y') => {
     setAxis(a);
-    if (step === 0) advance(a === 'x', 'Ese es el eje horizontal: en él se ubican los días.', 'Ese es el eje vertical. El horizontal va de izquierda a derecha.');
-    else if (step === 1) advance(a === 'y', 'Ese es el eje vertical: en él se lee el nivel del agua.', 'Ese es el eje horizontal. Busca el que sube de abajo hacia arriba.');
-  };
-  const q: Record<number, { opts: { v: string; label: string }[]; ok: string; good: string; bad: string }> = {
-    2: { opts: [{ v: 'm', label: 'Metros (m)' }, { v: 'd', label: 'Días' }, { v: 'km', label: 'Kilómetros (km)' }], ok: 'm', good: 'Sí: el nivel del agua se mide aquí en metros (m).', bad: 'Mira el título del eje vertical: es una medida de altura del agua.' },
-    3: { opts: [{ v: 'dias', label: 'Los días de la semana' }, { v: 'nivel', label: 'El nivel del agua' }, { v: 'vel', label: 'La velocidad del río' }], ok: 'dias', good: 'Correcto: el eje horizontal representa el tiempo, en días.', bad: 'Los nombres Lun, Mar, Mié… aparecen sobre el eje horizontal.' },
-    4: { opts: [{ v: 'a', label: 'El miércoles el nivel fue 3,3 m' }, { v: 'b', label: 'El nivel 3 fue el día 3,3' }, { v: 'c', label: 'Hay 3,3 miércoles' }], ok: 'a', good: 'Una coordenada es un par (día; nivel): primero se lee el horizontal y luego el vertical.', bad: 'Piensa: el primer valor es del eje horizontal (día) y el segundo del vertical (metros).' },
+    if (step === 0) advance(a === 'x', 'Eje horizontal identificado: representa el tiempo.', 'Ese es el eje vertical. El horizontal corre de izquierda a derecha.');
+    else if (step === 1) advance(a === 'y', 'Eje vertical identificado: mide el nivel del agua.', 'Ese es el eje horizontal. El vertical sube de abajo hacia arriba.');
   };
   return (
-    <div className="grid lg:grid-cols-2 gap-4">
-      <LineGraph levels={[...OFFICIAL_CM]} showValues={false} onAxis={onAxis} axisMark={axis} compact title="Gráfica de ejemplo con los ejes" textAlt />
-      <div className="space-y-3">
-        <h3 className="text-lg font-bold text-[#E8B763]" aria-live="polite">{prompts[step]}</h3>
-        {q[step] && (
-          <>
-            <Choice value={ans} onChange={setAns} options={q[step].opts} />
-            <Btn kind="primary" disabled={!ans} onClick={() => advance(ans === q[step].ok, q[step].good, q[step].bad)}>Comprobar</Btn>
-          </>
-        )}
-        <Feedback ok={fb.ok} text={fb.text} />
-        {done && <p className="text-[#7ee08a] font-semibold">Parte de ejes completada.</p>}
-        <Hints id="s2_axes" hints={['El eje horizontal tiene escritos los días; el vertical, números con metros.', 'Una coordenada se escribe (día; nivel).', 'Toca el texto "Día de la semana" o la línea del eje para seleccionarlo.']} />
-      </div>
+    <div className="space-y-3">
+      <LineGraph
+        levels={step < 4 ? [...OFFICIAL_CM] : Array(7).fill(null)}
+        showValues={false}
+        onAxis={step < 2 ? onAxis : undefined}
+        axisMark={axis}
+        preview={step === 4 ? probe : null}
+        onPick={step === 4 ? (d, c) => setProbe({ day: d, cm: Math.max(200, Math.min(400, c)) }) : undefined}
+        compact
+        title="Plano cartesiano interactivo"
+        textAlt
+      />
+      <h3 className="text-sm sm:text-base font-bold text-[#E8B763]" aria-live="polite">{prompts[step]}</h3>
+      {step < 2 && <div className="flex gap-2"><Btn onClick={() => onAxis('x')}>Eje horizontal</Btn><Btn onClick={() => onAxis('y')}>Eje vertical</Btn></div>}
+      {step === 2 && (
+        <div className="grid grid-cols-3 gap-2">
+          {[{ v: 'm', l: 'Metros (m)' }, { v: 'd', l: 'Días' }, { v: 'km', l: 'km/h' }].map((b) => (
+            <Btn key={b.v} onClick={() => advance(b.v === 'm', 'Correcto: el nivel se mide en metros (m).', 'Observa la escala vertical: 2,0 · 3,0 · 4,0 metros.')}>{b.l}</Btn>
+          ))}
+        </div>
+      )}
+      {step === 3 && (
+        <div className="grid grid-cols-2 gap-2">
+          {[{ v: 'dias', l: 'Días de la semana' }, { v: 'nivel', l: 'Altura en metros' }].map((b) => (
+            <Btn key={b.v} onClick={() => advance(b.v === 'dias', 'Exacto: Lun a Dom avanzan por el eje horizontal.', 'Los nombres Lun, Mar, Mié… están en el eje horizontal.')}>{b.l}</Btn>
+          ))}
+        </div>
+      )}
+      {step === 4 && (
+        <div className="space-y-2">
+          <p className="text-xs text-[#50C8C3]" style={{ fontFamily: 'var(--font-mono)' }}>Cursor: ({DAYS_SHORT[probe.day]}; {fmtM(probe.cm, { unit: false })} m)</p>
+          <DayPicker value={probe.day} onChange={(day) => setProbe((p) => ({ ...p, day }))} />
+          <Stepper label="Altura (metros)" value={probe.cm} min={200} max={400} step={10} onChange={(cm) => setProbe((p) => ({ ...p, cm }))} />
+          <Btn kind="primary" className="w-full" onClick={() => advance(coordinateMatches(probe.day, probe.cm, 2, OFFICIAL_CM[2]), '¡Coordenada exacta! (Mié; 3,3 m).', probe.day !== 2 ? 'Revisa el día en el eje horizontal: busca Mié.' : 'El día es Mié, ajusta la altura vertical a 3,3 m.')}>Comprobar ubicación</Btn>
+        </div>
+      )}
+      <Feedback ok={fb.ok} text={fb.text} />
+      {done && <p className="text-[#7ee08a] font-semibold text-sm">Ejes y escala completados.</p>}
+      <Hints id="s2_axes" hints={['Eje horizontal = días (izquierda a derecha); eje vertical = metros (abajo a arriba).', 'Una coordenada es (día; nivel).', 'En el paso 5 toca la columna Mié a la altura 3,3 m.']} />
     </div>
   );
 }

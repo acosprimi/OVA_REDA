@@ -1,3 +1,23 @@
+# Sinú Quest V6.1 Fusion
+
+Esta revisión parte de Sonnet V6 y recupera los originales de Ribera desde V5.1, más la portada 3D y las actividades seleccionadas de V6-A. Consulta `CAMBIOS_V6_1.md` y `INFORME_VALIDACION_V6_1.md` para conocer el alcance y las pruebas de esta entrega. Los informes de V6 se conservan como historial de sus autores, no como verificación de V6.1.
+
+```bash
+npm ci
+npm run check
+npm run build
+npm run dev
+```
+
+Modo de desarrollo: `http://localhost:5173/?debug=1`. La opción «Siguiente estación» aparece después de completar la estación actual; no salta bloqueos. El mapa conserva el acceso a estaciones desbloqueadas. No se requiere transporte acuático.
+
+---
+
+## Actualización V6.0 — introducción del mirador y paneles de instrumento
+
+Consulta `CAMBIOS_V6.md` (qué se hizo **y qué no**), `INFORME_V6.md` (pruebas y limitaciones) y `LICENCIAS_V6.md`.
+Resumen: nueva introducción de cuatro escenas («El misterio de los siete registros») en un mirador científico independiente con sendero peatonal y puente hasta la Base Sinú, gestos y libreta de campo para Ribera (GLB original intacto), paneles con aspecto distinto por estación, paneles acoplados con cámara propia en la Estación 1, transición de portada y nuevas herramientas `?debug=1`. **No se pudo verificar visualmente en navegador** (ver informe). Nueva prueba: `npx tsx tests/v6.test.ts`.
+
 # Actualización V5.1 — fusión sobre V4.1
 
 Consulta `CAMBIOS_FUSION.md` para ver el alcance, la introducción y las limitaciones de validación.
@@ -93,6 +113,7 @@ npx tsx tests/tracer.test.ts    # V4: trazador, sincronización con la vagoneta 
 npx tsx tests/station7.test.tsx # V4: progreso independiente, migración de partidas, ciclo de desafíos, ayuda escalonada, modo accesible
 npx tsx tests/v2.test.ts      # V2: voz, rutas A*, intro, tutorial, diagnóstico, evaluación, persistencia, autoverificación matemática
 npx tsx tests/ui.test.tsx     # V2: paneles y HUD con jsdom
+npx tsx tests/v6.test.ts      # V6: Ribera íntegra, sin transporte acuático, introducción, mirador/sendero, gestos y libreta
 npx tsx tests/v3.test.ts      # V3: evidencia, tasa media, puerta del diagnóstico, rutas validadas, válvulas, escáner, persistencia, informe
 ```
 Ver `INFORME.md` para el detalle de lo probado y lo no probado.

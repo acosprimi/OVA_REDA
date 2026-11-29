@@ -28,12 +28,14 @@ export interface HudData {
   trDist: number;
   trAuto: boolean;
   trGoal: boolean;
+  /** V6 · escena actual de la introducción (0 = ninguna) */
+  introScene: number;
 }
 
 export const hudInit: HudData = {
   speedKmh: 0, speed01: 0, remaining: 0, legPct: 0, nextName: '', docked: false, canLeave: false, lockedMsg: null,
   prompt: null, promptKey: 'E', circuitT: null, circuitDay: null, driving: false, ride: false, auto: false, reversing: false, braking: false, fps: 60,
-  navName: null, navDist: null, navOn: false, navKind: null, trPlan: null, trDist: 0, trAuto: false, trGoal: false,
+  navName: null, navDist: null, navOn: false, navKind: null, trPlan: null, trDist: 0, trAuto: false, trGoal: false, introScene: 0,
 };
 
 let hud: HudData = { ...hudInit };

@@ -1,3 +1,4 @@
+import { nextUnlockedStation } from '../data/fusion61';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as THREE from 'three';
 import { Engine } from '../engine/engine';
@@ -10,7 +11,7 @@ import { getFocus, getMech, setMech } from '../core/mech';
 import { setS7 } from '../core/s7ctl';
 import { audio } from '../audio/audio';
 import {
-  getState, setState, subscribe, patchProgress, say, stationComplete, isDone, saveNow, STATION_ITEMS, closePanel, closeScreen, openScreen, TUT_STEPS, s7Open,
+  DEBUG, getState, setState, subscribe, patchProgress, say, stationComplete, isDone, saveNow, STATION_ITEMS, closePanel, closeScreen, openScreen, TUT_STEPS, s7Open,
 } from '../core/state';
 import { CIRCUIT, ST, ST_ALL, STATION_NAMES, ZONE_X, stDef, riverZ } from '../world/layout';
 import { buildRiver, buildSky, buildTerrain, terrainHeight, type RiverBuild, type TerrainBuild } from '../world/terrain';
@@ -33,6 +34,8 @@ import { pushHud } from './hud';
 import { voice, getVoiceSnapshot } from '../audio/voice';
 import { NavGrid, pathLength, pointAhead, projectOnPath, type P2 } from '../engine/nav';
 import { RouteVisual } from '../world/route';
+import { MIRADOR, miradorFx } from '../world/stations/mirador';
+import type { Gesture } from '../world/hero';
 import { STATION_INTRO, TUTORIAL, WELCOME_BACK } from '../core/narration';
 
 const EMPTY_FAUNA = (): Fauna => ({ group: new THREE.Group(), update() {}, dispose() {} }) as unknown as Fauna;
@@ -120,6 +123,30 @@ export class Game {
   private introSeg = { a: { p: new THREE.Vector3(), l: new THREE.Vector3() }, b: { p: new THREE.Vector3(), l: new THREE.Vector3() }, t: 0, dur: 1 };
   private introWait: { res: () => void; remain: number } | null = null;
   private introDroneTarget = new THREE.Vector3();
+  private introGesture: Gesture | null = null;
+  /** V6 · secuencia contextual con el control bloqueado (activar el instrumento y anotar en la libreta). */
+  private act: { t: number; end: number; steps: { at: number; fn: () => void; done?: boolean }[]; face: number } | null = null;
+  private cheerUntil = 0;
+  /* V6 · herramientas del modo desarrollador (?debug=1) */
+  private devGestureHold: Gesture | null = null;
+  private devPts: THREE.Group | null = null;
+  devGesture(g: Gesture | null) { if (DEBUG) this.devGestureHold = g; }
+  /** Muestra/oculta los puntos de interacción (esfera + radio) de todas las zonas cargadas. */
+  devShowPoints(on: boolean) {
+    if (!DEBUG) return;
+    if (this.devPts) { disposeTree(this.devPts); this.devPts = null; }
+    if (!on) return;
+    const g = new THREE.Group();
+    const m = new THREE.MeshBasicMaterial({ color: 0xff44aa, depthTest: false, transparent: true, opacity: 0.85 });
+    this.zones.forEach((z) => z.st.interactables.forEach((it) => {
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), m); dot.position.copy(it.pos).add(new THREE.Vector3(0, 1.2, 0)); dot.renderOrder = 999; g.add(dot);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(it.r, 0.04, 4, 40), m); ring.rotation.x = Math.PI / 2; ring.position.copy(it.pos).add(new THREE.Vector3(0, 0.15, 0)); ring.renderOrder = 999; g.add(ring);
+    }));
+    this.devPts = g;
+    this.engine.scene.add(g);
+  }
+  /** Teletransporta a Ribera al punto de inicio del mirador (sin tocar el progreso). */
+  devGoMirador() { if (!DEBUG) return; this.travelTo(0, true); this.pos.set(MIRADOR.spawn.x + 4.5, ST[0].y, MIRADOR.spawn.z + 1.8); this.heading = Math.PI; this.rig.snap(Math.PI); }
   private tutAnnounced = -1;
   private tutUsed = false;
   private lastAct = 0;
@@ -351,12 +378,13 @@ export class Game {
     if (!this.zones.has(1)) this.applyMainReveal(false);
     if (fresh.length && this.ready) {
       this.droneMode('celebrate', 2.6);
+      this.cheerUntil = this.engine.time + 2.2;
       this.sparks.burst(this.tmpV.copy(this.pos).add(new THREE.Vector3(0, 2, 0)), 0x50c8c3, 30);
       for (let k = 0; k < 6; k++) {
         const c = stationComplete(p, k);
         if (c && !this.lastComplete[k]) {
           audio.sfx('medal');
-          if (k < 5) say(`Estación ${k + 1} completada. ${k === 1 ? 'El circuito quedó ensamblado.' : 'Se abrió la salida ferroviaria.'} Sube a la vagoneta con F.`);
+          if (k < 5) say(`Estación ${k + 1} completada. ${k === 1 ? 'El circuito quedó ensamblado.' : 'La siguiente estación está disponible.'} Usa el mapa o continúa desde el indicador de misión.`);
           else say('Expedición completada. Revisa tu informe científico en la consola dorada.');
         }
         this.lastComplete[k] = c;
@@ -401,7 +429,9 @@ export class Game {
     Object.assign(this.input.used, { move: false, run: false, cam: false, look: false, throttle: false, brake: false });
     this.lastAct = this.engine.time;
     this.engine.start();
-    if (!p.introDone && !getState().settings.accessible2D) this.startIntro();
+    // V6 · la cinemática solo se reproduce al iniciar una aventura nueva; «Continuar» nunca la repite
+    if (!p.introDone && !fresh) patchProgress(() => ({ introDone: true }));
+    if (!getState().progress.introDone && !getState().settings.accessible2D) this.startIntro();
     else if (!this.intro.has(k)) {
       this.intro.add(k);
       window.setTimeout(() => say(k === 0 ? WELCOME_BACK : STATION_INTRO[k], { topic: 'arrival', priority: 2 }), 900);
@@ -410,6 +440,8 @@ export class Game {
 
   travelTo(k: number, silent = false) {
     const st = stDef(k);
+    this.act = null;
+    this.ch.gesture(null);
     this.endRideInternal();
     this.syncZones(st.cx, true);
     this.main.s = this.mt.stops[Math.min(k, 5)];
@@ -696,6 +728,9 @@ export class Game {
   }
 
   private updateIdle(dt: number) {
+    const pn = getState().panel ?? '';
+    const writes = /records|terminal|report|claim|explain|diag|post|s7|s6/.test(pn);
+    this.ch.gesture(this.engine.time < this.cheerUntil ? 'cheer' : pn ? (writes ? 'write' : 'interact') : null);
     this.ch.pose('idle', dt, 0);
     this.ch.root.position.copy(this.pos);
     this.ch.root.rotation.y = this.heading;
@@ -713,6 +748,7 @@ export class Game {
 
   private updateWalking(dt: number) {
     this.updateCartBox(true);
+    if (this.act) { this.updateAct(dt); return; }
     const inp = this.input;
     const look = inp.consumeLook();
     this.rig.look(look.x, look.y);
@@ -745,7 +781,8 @@ export class Game {
     this.ch.root.rotation.y = this.heading;
     const turnRate = dt > 0 ? angleDiff(this.prevHeading, this.heading) / dt : 0;
     this.prevHeading = this.heading;
-    if (this.ch.pose(pose, dt, sp, turnRate) && pose !== 'idle') audio.step(getState().station === 0 && this.pos.x < -26 ? 'wood' : 'metal');
+    this.ch.gesture(pose === 'idle' ? (this.devGestureHold ?? (this.engine.time < this.cheerUntil ? 'cheer' : null)) : null);
+    if (this.ch.pose(pose, dt, sp, turnRate) && pose !== 'idle') audio.step(getState().station === 0 && (this.pos.x < -26 || this.pos.z < 2.4) ? 'wood' : 'metal');
     if (pose !== 'idle' || Math.abs(look.x) + Math.abs(look.y) > 0.01) this.lastAct = this.engine.time;
     audio.setDrive(0, false);
 
@@ -767,7 +804,9 @@ export class Game {
     });
     if (inp.take('interact') && near) {
       audio.sfx('click');
+      const firstMirador = near.id === 'mirador' && !getState().progress.discoveries.includes('registros');
       near.action();
+      if (firstMirador) this.startActivation(near.pos);
       this.tutUsed = true;
       this.lastAct = this.engine.time;
       if (near.id === 'drone') this.droneMode('talk', 2);
@@ -1057,6 +1096,19 @@ export class Game {
     pushHud({ trAuto: this.trAuto }, true);
   }
   /** Viaje entre el Observatorio y el Centro de modelación (estación 7 opcional). */
+  advanceStation() {
+    const s = getState();
+    if (s.mode !== 'walking') return;
+    const next = nextUnlockedStation(s.station, s.progress.unlocked, stationComplete(s.progress, s.station));
+    if (next === null) return;
+    this.travelTo(next);
+    // Los dos últimos pasos del tutorial ferroviario son opcionales al usar el acceso directo.
+    if (!s.progress.tutorialDone && s.tutorialStep >= 7) {
+      patchProgress(() => ({ tutorialDone: true }));
+      setState({ tutorialStep: TUT_STEPS });
+    }
+  }
+
   travelPortal(k: number) {
     if (k === 6 && !s7Open(getState().progress)) {
       say('El Centro de modelación se abre al completar las seis estaciones del recorrido principal.', { topic: 's7', key: 's7-closed', cooldown: 6000 });
@@ -1186,14 +1238,15 @@ export class Game {
     r.visible = true;
   }
 
-  /* ------------------------------ Introducción cinematográfica ------------------------------ */
+  /* ------------------------------ Introducción V6 · «El misterio de los siete registros» ------------------------------ */
+  /** Escenas: 1 el mirador · 2 la anomalía · 3 la misión · 4 control para el estudiante (ver finishIntro). */
   startIntro() {
     const st = ST[0];
     if (this.introRun) this.skipIntro();
     this.travelTo(0, true);
     voice.clear();
-    this.pos.set(-37, st.y, 18);
-    this.heading = Math.PI;
+    this.pos.set(MIRADOR.spawn.x, st.y, MIRADOR.spawn.z - 5.2);
+    this.heading = Math.PI; // mira al norte: río e instrumento
     this.rig.snap(Math.PI);
     this.ch.root.position.copy(this.pos);
     this.ch.root.rotation.y = this.heading;
@@ -1201,36 +1254,41 @@ export class Game {
     this.introRun = run;
     this.ch.root.visible = true;
     this.ch.pose('idle', 0.016, 0);
+    miradorFx.holo = 0; miradorFx.alert = 1; miradorFx.active = false;
     setState({ mode: 'intro', panel: null, screen: null, camera: 'third', tutorialStep: 0 });
+    pushHud({ introScene: 1 }, true);
     this.droneUntil = 0;
     this.drone.state = 'idle';
-    this.drone.idleFor = 99; // dormido hasta la activación
-    this.drone.root.position.set(-39, st.y + 0.8, 10);
-    this.introDroneTarget.set(-39, st.y + 0.8, 10);
+    this.drone.idleFor = 99; // dormido hasta la escena 3
+    this.drone.root.position.set(MIRADOR.instrument.x - 8, st.y + 12, MIRADOR.instrument.z + 6);
+    this.introDroneTarget.copy(this.drone.root.position);
     void this.runIntro(run);
   }
 
   private async runIntro(run: { cancelled: boolean }) {
     const st = ST[0];
-    const K = (px: number, py: number, pz: number, lx: number, ly: number, lz: number) => ({ p: new THREE.Vector3(px, py, pz), l: new THREE.Vector3(lx, ly, lz) });
-    const kf = [
-      K(-80, 24, -40, -37, 2.5, 15), K(-49, 8, 1, -37, 2.4, 16),
-      K(-34, 4, 24, -37, 2.5, 17), K(-34, 4, 15, -39, 3.5, 10),
-      K(-41, 5, 17, -38, 3.5, 10), K(-42, 5, 24, -31, 2.7, 14),
-    ];
+    const K = (px: number, py: number, pz: number, lx: number, ly: number, lz: number) => ({ p: new THREE.Vector3(px, py + st.y - 1.5, pz), l: new THREE.Vector3(lx, ly + st.y - 1.5, lz) });
+    const ix = MIRADOR.instrument.x, iz = MIRADOR.instrument.z;
     const beats = [
-      { a: 0, b: 1, dur: 4, sp: 'Base Sinú', t: 'Río Sinú. Siete registros esperan ser interpretados.' },
-      { a: 2, b: 3, dur: 4, sp: 'Base Sinú', t: 'El monitor encontró datos sin organizar.' },
-      { a: 4, b: 5, dur: 5, sp: 'SINU-01', t: 'Activa el monitor. Luego iremos a la Base.', wake: true },
+      // 1 · el mirador: vista del río que desciende hasta Ribera (≈ 4 s)
+      { a: K(-52, 21, -74, -90, 3, -30), b: K(-92.6, 3.5, -7.8, -84.4, 2.5, -17), dur: 4, g: 'observe' as Gesture, sp: 'Base Sinú', t: 'Río Sinú. Siete registros esperan ser interpretados.', scene: 1 },
+      // 2 · la anomalía: alerta del instrumento y reacción de curiosidad (≈ 4 s)
+      { a: K(-79.4, 2.6, -14.2, -84, 2.0, -19.5), b: K(-81.3, 2.3, -18.8, -84, 2.5, iz + 0.4), dur: 4, g: 'curious' as Gesture, sp: 'Base Sinú', t: 'El instrumento detectó siete registros sin ordenar.', scene: 2, alert: true },
+      // 3 · la misión: SINU-01 proyecta los registros (≈ 5 s)
+      { a: K(-79.6, 3.5, -12.8, -84.2, 3.7, -19.8), b: K(-80.8, 3.4, -14.8, -84.2, 3.9, -20.6), dur: 5, g: 'listen' as Gesture, sp: 'SINU-01', t: 'Tenemos siete registros del río, pero necesitamos organizarlos para entender qué ocurrió. ¿Me ayudas?', scene: 3, wake: true },
     ];
     for (let i = 0; i < beats.length && !run.cancelled; i++) {
       const bt = beats[i];
-      this.introSeg = { a: kf[bt.a], b: kf[bt.b], t: 0, dur: bt.dur };
-      if (getState().settings.reducedMotion) this.introSeg.t = bt.dur;
+      this.introSeg = { a: bt.a, b: bt.b, t: 0, dur: bt.dur };
+      if (getState().settings.reducedMotion) this.introSeg.t = bt.dur; // sin movimiento de cámara: corte directo
+      this.introGesture = bt.g;
+      pushHud({ introScene: bt.scene }, true);
+      if (bt.alert) { audio.sfx('scan'); miradorFx.alert = 1; }
       if (bt.wake) {
         this.drone.idleFor = 0; this.droneMode('talk', bt.dur);
-        this.introDroneTarget.set(-39, st.y + 3.1, 10);
-        this.sparks.burst(new THREE.Vector3(-39, st.y + 2.4, 10), 0x50c8c3, 16);
+        this.introDroneTarget.set(ix - 2.4, st.y + 3.9, iz + 1.4);
+        miradorFx.holo = 1;
+        this.sparks.burst(new THREE.Vector3(ix - 2.4, st.y + 3.9, iz + 1.4), 0x50c8c3, 18);
         audio.sfx('drone');
       }
       // El ritmo visual no depende de la duración de la síntesis de voz.
@@ -1249,6 +1307,7 @@ export class Game {
     cam.position.lerpVectors(sg.a.p, sg.b.p, u);
     this.tmpV.lerpVectors(sg.a.l, sg.b.l, u);
     cam.lookAt(this.tmpV);
+    this.ch.gesture(this.introGesture);
     this.ch.pose('idle', dt, 0);
     this.ch.root.position.copy(this.pos);
     this.ch.root.rotation.y = this.heading;
@@ -1275,19 +1334,56 @@ export class Game {
     this.finishIntro(true);
   }
 
+  /** Escena 4 · el control vuelve al estudiante, a unos pasos del instrumento (la primera acción enseña los controles). */
   private finishIntro(skipped = false) {
     this.introRun = null;
     voice.clear();
-    if (skipped) { this.pos.set(ST[0].cx, ST[0].y, ST[0].cz + 6); this.heading = 0; }
+    this.introGesture = null;
+    this.ch.gesture(null);
+    pushHud({ introScene: 0 }, true);
+    this.pos.set(MIRADOR.spawn.x + 4.5, ST[0].y, MIRADOR.spawn.z + 1.8);
+    this.heading = Math.PI;
     this.resetNav();
     patchProgress(() => ({ introDone: true }));
     this.intro.add(0);
-    this.rig.snap(skipped ? 0 : Math.PI);
+    this.rig.snap(Math.PI);
     this.rig.pitch = 0.3;
     this.drone.idleFor = 0;
     this.droneUntil = 0;
+    miradorFx.holo = 0;
     this.lastAct = this.engine.time;
     setState({ mode: 'walking' });
+    if (!skipped) window.setTimeout(() => say('Acércate al instrumento ámbar. Si te pierdes, pulsa R y verás el camino.', { topic: 'tutorial', priority: 2 }), 600);
+  }
+
+  /** V6 · Activar el instrumento: manos al aparato → anotar los siete registros en la libreta → proyección → sendero. */
+  startActivation(at: THREE.Vector3) {
+    const dx = MIRADOR.instrument.x - this.pos.x, dz = MIRADOR.instrument.z - this.pos.z;
+    const reduce = getState().settings.reducedMotion;
+    const k = reduce ? 0.5 : 1;
+    this.act = {
+      t: 0, end: 4.6 * k, face: Math.atan2(dx, dz),
+      steps: [
+        { at: 0, fn: () => { this.ch.gesture('interact'); miradorFx.active = true; miradorFx.holo = 1; audio.sfx('scan'); } },
+        { at: 1.3 * k, fn: () => { this.ch.gesture('write'); audio.sfx('page'); } },
+        { at: 3.6 * k, fn: () => { this.ch.gesture(null); miradorFx.holo = 0; audio.sfx('ok'); say('Siete registros en la libreta. Sigue el sendero de madera hasta la Base Sinú.', { topic: 'arrival', priority: 3, force: true }); this.showRoute(); } },
+      ],
+    };
+    void at;
+  }
+
+  private updateAct(dt: number) {
+    const a = this.act!;
+    a.t += dt;
+    for (const st of a.steps) if (!st.done && a.t >= st.at) { st.done = true; st.fn(); }
+    this.heading += angleDiff(this.heading, a.face) * (1 - Math.exp(-6 * dt));
+    this.ch.pose('idle', dt, 0);
+    this.ch.root.position.copy(this.pos);
+    this.ch.root.rotation.y = this.heading;
+    this.followCamera(dt);
+    pushHud({ prompt: null });
+    audio.setDrive(0, false);
+    if (a.t >= a.end) { this.act = null; this.ch.gesture(null); this.lastAct = this.engine.time; }
   }
 
   /* ------------------------------ Ruta luminosa ------------------------------ */
@@ -1314,7 +1410,7 @@ export class Game {
     const z = this.zones.get(k);
     if (!z) return null;
     const p = s.progress;
-    if (k === 0 && this.pos.x < -26 && !p.discoveries.includes('registros')) {
+    if (k === 0 && (this.pos.x < -26 || this.pos.z < 2.4) && !p.discoveries.includes('registros')) {
       const it = z.st.interactables.find((i) => i.id === 'mirador');
       if (it) return { id: it.id, label: it.label, pos: it.pos, r: it.r, cartDist: false };
     }

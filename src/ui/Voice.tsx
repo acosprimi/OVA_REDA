@@ -1,3 +1,4 @@
+import { useHud } from '../game/hud';
 import { useSyncExternalStore } from 'react';
 import { getVoiceSnapshot, voice, voiceSubscribe } from '../audio/voice';
 import { game } from '../game/game';
@@ -68,14 +69,23 @@ export function VoiceStatus() {
   );
 }
 
-/** Superposición durante la introducción cinematográfica. */
+/** Superposición durante la introducción cinematográfica (V6): título de escena discreto, progreso y omisión. */
+const INTRO_SCENES = ['El mirador', 'La anomalía', 'La misión'];
 export function IntroOverlay() {
+  const scene = useHud().introScene;
   return (
     <div className="absolute inset-0 z-20 pointer-events-none select-none">
       <div className="absolute top-0 inset-x-0 h-[11%] bg-gradient-to-b from-black/70 to-transparent" />
       <div className="absolute bottom-0 inset-x-0 h-[22%] bg-gradient-to-t from-black/75 to-transparent" />
       <div className="absolute top-3 left-4 text-[#F3EEE0] text-xs tracking-[0.35em] uppercase opacity-90">Río Sinú · Córdoba, Colombia</div>
       <button className={`${ctl} absolute top-3 right-3`} onClick={() => game?.skipIntro()} autoFocus>Omitir introducción (Esc)</button>
+      {scene > 0 && (
+        <div key={scene} className="sq-rise absolute left-4 sm:left-8 bottom-[5.5rem] sm:bottom-24 text-[#F3EEE0]" aria-live="polite">
+          <div className="flex gap-1.5 mb-1.5" aria-hidden="true">{INTRO_SCENES.map((_, i) => <span key={i} className={`h-1 w-8 rounded-full ${i < scene ? 'bg-[#E8B763]' : 'bg-white/25'}`} />)}</div>
+          <div className="text-[11px] tracking-[0.3em] uppercase text-[#E8B763]">{scene} · {INTRO_SCENES[scene - 1]}</div>
+          <div className="text-lg sm:text-xl" style={{ fontFamily: 'var(--font-display)' }}>El misterio de los siete registros</div>
+        </div>
+      )}
       <SubtitleBar bottom="2.2rem" always />
     </div>
   );

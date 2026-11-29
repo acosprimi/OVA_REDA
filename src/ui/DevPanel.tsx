@@ -34,6 +34,16 @@ export function DebugScreen() {
       <Row title="Cinemáticas e introducción">
         <Btn onClick={goto(() => game?.startIntro())}>Reproducir cinemática</Btn>
         <Btn onClick={goto(() => game?.travelTo(0, true))}>Ir a la Base Sinú</Btn>
+        <Btn onClick={goto(() => game?.devGoMirador())}>Ir al mirador (inicio)</Btn>
+        <Btn onClick={goto(() => game?.skipIntro())}>Omitir cinemática</Btn>
+      </Row>
+      <Row title="Animaciones de Ribera (gesto mantenido en reposo)">
+        {(['observe', 'curious', 'listen', 'interact', 'write', 'cheer'] as const).map((g) => <Btn key={g} onClick={goto(() => game?.devGesture(g))}>{g}</Btn>)}
+        <Btn onClick={goto(() => game?.devGesture(null))}>Sin gesto</Btn>
+      </Row>
+      <Row title="Puntos de interacción en el mundo">
+        <Btn onClick={goto(() => game?.devShowPoints(true))}>Mostrar</Btn>
+        <Btn onClick={goto(() => game?.devShowPoints(false))}>Ocultar</Btn>
       </Row>
       <Row title="Efectos de sonido">
         <Btn onClick={() => audio.init()}>Activar audio</Btn>

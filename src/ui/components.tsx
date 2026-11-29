@@ -49,9 +49,26 @@ export function KindChip() {
   return <span title={KIND_INFO[kind].note} className="inline-block mt-1 px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide border" style={{ color: KIND_INFO[kind].color, borderColor: KIND_INFO[kind].color + '88' }}>{kind}</span>;
 }
 
-export function Shell({ title, subtitle, children, wide = false, dock = false }: { title: string; subtitle?: string; children: ReactNode; wide?: boolean; dock?: boolean }) {
+/** V6 · cada estación tiene su propio «instrumento»: terminal, libreta, plano, riel, laboratorio, taller o telescopio. */
+export function skinOf(panel: string | null): string {
+  const id = panel ?? '';
+  if (/^(s1_terminal|s1_diag|drone)/.test(id)) return 'terminal';
+  if (/^s1_(sensor|ruler)/.test(id)) return 'instrument';
+  if (/^s1_records/.test(id)) return 'notebook';
+  if (/^s2/.test(id)) return 'blueprint';
+  if (/^s3/.test(id)) return 'rails';
+  if (/^s4/.test(id)) return 'lab';
+  if (/^s5/.test(id)) return 'industrial';
+  if (/^s6/.test(id)) return 'observatory';
+  if (/^s7/.test(id)) return 'model';
+  return 'plain';
+}
+
+export function Shell({ title, subtitle, children, wide = false, dock = false, theme, help }: { title: string; subtitle?: string; children: ReactNode; wide?: boolean; dock?: boolean; theme?: string; help?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const hub = useStore((st) => st.screen === 'hub');
+  const autoSkin = skinOf(useStore((st) => st.panel));
+  const skin = theme === "notebook" && autoSkin === "instrument" ? "instrument" : theme ?? autoSkin;
   dock = dock && !hub; // en el modo accesible 2D no hay escenario que mostrar: se usa el panel completo
   useEffect(() => {
     if (!dock) ref.current?.focus();
@@ -65,10 +82,10 @@ export function Shell({ title, subtitle, children, wide = false, dock = false }:
   // Modo «acoplado»: el panel ocupa una columna lateral/inferior y deja ver el mecanismo 3D que se está manipulando.
   return (
     <div className={dock ? 'absolute inset-x-0 bottom-0 sm:inset-y-0 sm:left-auto sm:right-0 z-30 flex items-end sm:items-stretch justify-end p-1.5 sm:p-3 pointer-events-none' : 'absolute inset-0 z-30 flex items-center justify-center p-2 sm:p-5 bg-[#071b1d]/70 backdrop-blur-[2px]'} role="dialog" aria-modal={dock ? undefined : 'true'} aria-label={title}>
-      <div ref={ref} tabIndex={-1} className={dock
-        ? 'panel pointer-events-auto w-full sm:w-[27rem] lg:w-[30rem] max-h-[58vh] sm:max-h-full overflow-y-auto rounded-2xl border border-[#50C8C3]/60 bg-[#0e2a2d]/92 shadow-2xl outline-none'
+      <div ref={ref} tabIndex={-1} data-skin={skin} className={dock
+        ? 'panel pointer-events-auto w-full sm:w-[27rem] lg:w-[30rem] max-h-[58dvh] sm:max-h-full overflow-y-auto rounded-2xl border border-[#50C8C3]/60 bg-[#0e2a2d]/92 shadow-2xl outline-none'
         : `panel w-full ${wide ? 'max-w-6xl' : 'max-w-3xl'} max-h-full overflow-y-auto rounded-2xl border border-[#50C8C3]/50 bg-[#0e2a2d]/95 shadow-2xl outline-none`}>
-        <div className="sticky top-0 z-10 flex items-start justify-between gap-3 px-4 sm:px-6 py-3 bg-[#0e2a2d] border-b border-white/15">
+        <div className="sq-head sticky top-0 z-10 flex items-start justify-between gap-3 px-4 sm:px-6 py-3 bg-[#0e2a2d] border-b border-white/15">
           <div>
             <h2 className="text-xl sm:text-2xl font-bold text-[#E8B763] leading-tight">{title}</h2>
             {subtitle && <p className="text-[#F3EEE0]/85 text-sm sm:text-base mt-0.5">{subtitle}</p>}
@@ -76,7 +93,7 @@ export function Shell({ title, subtitle, children, wide = false, dock = false }:
           </div>
           <Btn onClick={closePanel} className="shrink-0" title="Cerrar (Esc)"><Icon name="close" /> <span className="hidden sm:inline">Cerrar</span></Btn>
         </div>
-        <div className="p-4 sm:p-6 text-[#F3EEE0] text-[16px] leading-relaxed space-y-4">{children}</div>
+        <div className="p-4 sm:p-6 text-[#F3EEE0] text-[16px] leading-relaxed space-y-4">{help && <details className="rounded-lg border border-white/15 px-3 py-2 text-sm"><summary className="cursor-pointer text-[#50C8C3] font-semibold">Ayuda del instrumento</summary><p className="mt-2">{help}</p></details>}{children}</div>
         <p className="px-4 sm:px-6 pb-4 text-xs text-[#F3EEE0]/65">{SIM_NOTICE}</p>
       </div>
     </div>
@@ -226,16 +243,17 @@ export function LineGraph(p: GraphProps) {
   const [drag, setDrag] = useState(false);
   const pick = (e: React.PointerEvent) => {
     if (!onPick || !svgRef.current) return;
-    const r = svgRef.current.getBoundingClientRect();
-    const x = ((e.clientX - r.left) / r.width) * W;
-    const y = ((e.clientY - r.top) / r.height) * H;
+    const matrix = svgRef.current.getScreenCTM();
+    if (!matrix) return;
+    const pt = svgRef.current.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+    const { x, y } = pt.matrixTransform(matrix.inverse());
     const day = Math.max(0, Math.min(6, Math.round(((x - ml) / (W - ml - mr)) * 6)));
     const raw = yMax - ((y - mt) / (H - mt - mb)) * (yMax - yMin);
     const cm = Math.max(yMin, Math.min(yMax, Math.round(raw / 10) * 10));
     onPick(day, cm);
   };
   const pts = levels.map((v, i) => (v === null ? null : { x: sx(i), y: sy(v), v, i }));
-  const complete = levels.every((v) => v !== null);
+  const complete = levels.length === 7 && levels.every((v) => v !== null);
   const desc = complete ? describeGraph(levels as number[], title) : `${title}. Puntos colocados: ${levels.map((v, i) => (v === null ? null : `${DAYS[i]} ${fmtM(v)}`)).filter(Boolean).join('; ') || 'ninguno'}.`;
   return (
     <div>
