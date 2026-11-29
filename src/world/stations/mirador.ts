@@ -43,6 +43,21 @@ export function onMiradorNetwork(x: number, z: number, r = 0): boolean {
   return boxes.some((b) => x >= b.minx - r && x <= b.maxx + r && z >= b.minz - r && z <= b.maxz + r);
 }
 
+/** Misma sección longitudinal para el piso renderizado y la sonda de los pies. */
+export function bridgeRise(x: number, z: number) {
+  const bridge = MIRADOR.trail[1];
+  if (x < bridge.minx - 0.15 || x > bridge.maxx + 0.15) return 0;
+  return 0.6 * Math.max(0, Math.min(1, (8 - Math.abs(z)) / 4));
+}
+
+export function baseFloor(x: number, z: number, base: number): number | null {
+  if (onMiradorNetwork(x, z)) return base + bridgeRise(x, z);
+  if (x >= -44 && x <= 26 && z >= 2.4 && z <= 30) {
+    return base + (x >= -9 && x <= 9 && z >= 17 && z <= 29 ? 0.2 : 0);
+  }
+  return null;
+}
+
 let palmTrunk: THREE.BufferGeometry | null = null;
 let palmCrown: THREE.BufferGeometry | null = null;
 function palmGeos() {
@@ -190,7 +205,11 @@ export function buildMirador(s: StationBase) {
     else { tk.box(0.12, 0.2, d, 0x4a3825, b.minx, -0.02, mz).box(0.12, 0.2, d, 0x4a3825, b.maxx, -0.02, mz); for (let z = b.minz + 1; z <= b.maxz; z += 4) { tk.box(0.1, 0.9, 0.1, 0x5f4528, b.minx + 0.05, 0.4, z).box(0.1, 0.9, 0.1, 0x5f4528, b.maxx - 0.05, 0.4, z); } }
   };
   const [t1, t2, t3] = MIRADOR.trail;
-  plank(t1, 'x'); plank(t2, 'z'); plank(t3, 'x');
+  plank(t1, 'x');
+  for (const [minz, maxz] of [[t2.minz, -8], [-8, -4], [-4, 4], [4, 8], [8, t2.maxz]]) {
+    plank({ ...t2, minz, maxz }, 'z');
+  }
+  plank(t3, 'x');
   // puente peatonal sobre la quebrada (barandas altas)
   for (const bx of [t2.minx, t2.maxx]) { tk.box(0.1, 0.12, 8, 0x2a4f52, bx, 0.95, 0); tk.box(0.1, 0.12, 8, 0x2a4f52, bx, 0.55, 0); for (let z = -4; z <= 4; z += 2) tk.box(0.12, 1.0, 0.12, 0x5f4528, bx, 0.45, z); }
   tk.box(0.5, 0.45, 8.2, 0x3b2c1c, t2.minx + 0.3, -0.45, 0).box(0.5, 0.45, 8.2, 0x3b2c1c, t2.maxx - 0.3, -0.45, 0);
@@ -200,7 +219,13 @@ export function buildMirador(s: StationBase) {
   for (const x of [-68.5, -64]) chev(x, -16.25, 'e');
   for (const z of [-11, -6, 6.5]) chev(-60.25, z, 's');
   for (const x of [-56.5, -51, -47]) chev(x, 10.75, 'e');
-  s.group.add(mesh(shareGeo(tk.build()), mats.metal(), true, true));
+  const walkway = tk.build();
+  const vertices = walkway.getAttribute('position');
+  for (let i = 0; i < vertices.count; i++) {
+    vertices.setY(i, vertices.getY(i) + bridgeRise(vertices.getX(i), vertices.getZ(i)));
+  }
+  walkway.computeVertexNormals();
+  s.group.add(mesh(shareGeo(walkway), mats.metal(), true, true));
 
   // quebrada bajo el puente (agua con brillo animado)
   const creek = new THREE.Mesh(new THREE.PlaneGeometry(48, 3.4), mats.water(0x3a9a97));
@@ -214,11 +239,12 @@ export function buildMirador(s: StationBase) {
   const signs: [string, number, number, number, number][] = [
     ['MIRADOR · RÍO SINÚ', -84, -8.4, 3.2, 3.2],
     ['Base Sinú ▸', -66, -13.2, 1.9, 2.0],
-    ['Base Sinú ▸', -60.2, 8.0, 1.9, 2.0],
+    ['Base Sinú ▸', -58.1, 8.0, 1.9, 2.0],
     ['BASE SINÚ · entrada', -47, 8.4, 2.1, 2.6],
   ];
   const sk = new Kit();
   for (const [text, x, z, y, w] of signs) {
+    s.col(x, z, 0.18, 0.18, y + 0.4);
     sk.box(0.14, y + 0.4, 0.14, 0x5f4528, x, (y + 0.4) / 2, z).box(w, 0.7, 0.1, 0x7a5c3c, x, y, z).box(w + 0.1, 0.06, 0.12, 0xe8b763, x, y + 0.38, z);
     const l = labelSprite(text, w * 0.9, undefined, 256, 96); l.position.set(x, y, z + 0.1); s.group.add(l);
   }

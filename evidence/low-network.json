@@ -1,0 +1,24 @@
+{
+  "webgl": 0,
+  "offline_reload": true,
+  "requests": [
+    "http://127.0.0.1:52269/",
+    "http://127.0.0.1:52269/assets/index-f4AdYuS3.js",
+    "http://127.0.0.1:52269/assets/index-BdSmskXM.css",
+    "http://127.0.0.1:52269/icon.svg",
+    "http://127.0.0.1:52269/sw.js",
+    "http://127.0.0.1:52269/index.html",
+    "http://127.0.0.1:52269/assets/index-f4AdYuS3.js",
+    "http://127.0.0.1:52269/assets/index-BdSmskXM.css",
+    "http://127.0.0.1:52269/manifest.webmanifest",
+    "http://127.0.0.1:52269/icon.svg",
+    "http://127.0.0.1:52269/metadata.json",
+    "http://127.0.0.1:52269/icon.svg",
+    "http://127.0.0.1:52269/",
+    "http://127.0.0.1:52269/",
+    "http://127.0.0.1:52269/assets/index-f4AdYuS3.js",
+    "http://127.0.0.1:52269/assets/index-BdSmskXM.css",
+    "http://127.0.0.1:52269/icon.svg",
+    "http://127.0.0.1:52269/icon.svg"
+  ]
+}

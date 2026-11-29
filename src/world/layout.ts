@@ -2,15 +2,8 @@ import * as THREE from 'three';
 import { OFFICIAL_CM } from '../data/riverData';
 
 /** Disposición del mundo ficticio de Sinú Quest. La infraestructura es ficticia. */
-export const STATION_NAMES = [
-  'Base Sinú',
-  'Taller de coordenadas',
-  'Circuito de variaciones',
-  'Laboratorio hidrológico',
-  'Sector de calibración',
-  'Observatorio del Sinú',
-];
-
+import { STATION_NAMES, STATION7_NAME } from '../data/stations';
+export { STATION_NAMES, STATION7_NAME, stationName } from '../data/stations';
 export interface StationDef {
   cx: number; // x del centro (la vía pasa por z = cz)
   cz: number;
@@ -25,13 +18,12 @@ export const ST: StationDef[] = [
   { cx: 740, cz: 0, y: 20 },
 ];
 /** V4 · Estación 7 opcional (Centro de modelación). NO forma parte de ST: la vía principal, las paradas y las seis estaciones no cambian. */
-export const STATION7_NAME = 'Centro de modelación matemática';
 export const ST7: StationDef = { cx: 830, cz: 0, y: 20 };
 /** Estación por índice (0-5 recorrido principal · 6 = Centro de modelación). */
 export const stDef = (k: number): StationDef => (k === 6 ? ST7 : ST[k]);
 /** Todas las plataformas (para aplanar el terreno y despejar la vegetación). */
 export const ST_ALL: StationDef[] = [...ST, ST7];
-export const stationName = (k: number) => (k === 6 ? STATION7_NAME : STATION_NAMES[k]);
+
 /** Límites de cada zona en x (carga progresiva). */
 export const ZONE_X: [number, number][] = [
   [-130, 75],

@@ -1,8 +1,8 @@
 import { OFFICIAL_CM, fmtM } from '../data/riverData';
 import { DEBUG, STATION_ITEMS, TUT_STEPS, computeReport, isDone, openScreen, patchProgress, setState, stationComplete, useStore, GRADED } from '../core/state';
-import { stationName } from '../world/layout';
+import { stationName } from '../data/stations';
 import { PHASE_BY_STATION } from '../data/pedagogy';
-import { game } from '../game/game';
+import { game } from '../game/session';
 import { useHud } from '../game/hud';
 import { Btn, Icon } from './components';
 import { TracerHud } from './Tracer';
@@ -38,6 +38,7 @@ export function Hud() {
   const req = STATION_ITEMS.flat();
   const general = Math.round((req.filter((id) => isDone(prog, id)).length / req.length) * 100);
   const rep = computeReport(prog);
+  const tutorial = game?.expedition === 'pedestrian' ? TUTORIAL.slice(0, 7) : TUTORIAL;
   const driving = mode === 'driving';
   const hidden = mode !== 'walking' && mode !== 'driving';
   if (mode === 'intro') return <IntroOverlay />;
@@ -78,14 +79,14 @@ export function Hud() {
       </div>
 
       {/* Tutorial interactivo: se completa con la acción real */}
-      {!prog.tutorialDone && tut < TUT_STEPS && !(TUTORIAL[tut].needsComplete && !stationComplete(prog, 0)) && mode !== 'interacting' && (
+      {!prog.tutorialDone && tut < tutorial.length && !(TUTORIAL[tut].needsComplete && !stationComplete(prog, 0)) && mode !== 'interacting' && (
         <div className="absolute top-24 sm:top-20 left-1/2 -translate-x-1/2 pointer-events-auto rounded-xl bg-[#E8B763] text-[#122D30] px-4 py-2 font-semibold shadow-xl max-w-[94%] w-[min(94%,34rem)]" role="status">
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs uppercase font-black">Tutorial · {TUTORIAL[tut].title}</span>
             <button className="underline text-sm min-h-[36px]" onClick={() => { setState({ tutorialStep: TUT_STEPS }); patchProgress(() => ({ tutorialDone: true })); }}>Omitir tutorial</button>
           </div>
           <div>{touch ? TUTORIAL[tut].touch : TUTORIAL[tut].kb}</div>
-          <div className="flex gap-1 mt-1" aria-label={`Paso ${tut + 1} de ${TUT_STEPS}`}>{TUTORIAL.map((t, i) => <span key={t.id} className={`flex-1 h-1.5 rounded ${i < tut ? 'bg-[#122D30]' : i === tut ? 'bg-[#122D30]/60' : 'bg-[#122D30]/20'}`} />)}</div>
+          <div className="flex gap-1 mt-1" aria-label={`Paso ${tut + 1} de ${tutorial.length}`}>{tutorial.map((t, i) => <span key={t.id} className={`flex-1 h-1.5 rounded ${i < tut ? 'bg-[#122D30]' : i === tut ? 'bg-[#122D30]/60' : 'bg-[#122D30]/20'}`} />)}</div>
         </div>
       )}
 

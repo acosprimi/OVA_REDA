@@ -5,7 +5,7 @@ import { TASK_KINDS } from '../../data/assessment';
 import { getState, closePanel, computeReport, markDone, patchProgress, recordCheck, say, setState, useStore, GRADED, isDone, CHALLENGES, resetProgress, stationComplete } from '../../core/state';
 import { audio } from '../../audio/audio';
 import { Btn, Choice, Feedback, Hints, Icon, LineGraph, Shell } from '../components';
-import { game } from '../../game/game';
+import { game } from '../../game/session';
 
 export function ClaimPanel() {
   const done = useStore((s) => !!s.progress.items.s6_claim?.done);

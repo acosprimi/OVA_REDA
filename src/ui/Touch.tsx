@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { game } from '../game/game';
+import { game } from '../game/session';
 import { useStore } from '../core/state';
 import { useHud } from '../game/hud';
 import { isTouchDevice } from '../core/config';
@@ -45,7 +45,7 @@ export function TouchControls() {
   });
 
   return (
-    <div className="absolute inset-0 z-20 pointer-events-none touch-none">
+    <div className="absolute inset-0 z-10 pointer-events-none touch-none">
       {/* zona de cámara: deslizar */}
       <div className="absolute inset-0 pointer-events-auto touch-none"
         onPointerDown={(e) => { if (lookId.current === null) { lookId.current = e.pointerId; last.current = { x: e.clientX, y: e.clientY }; (e.target as Element).setPointerCapture(e.pointerId); } }}
@@ -55,13 +55,12 @@ export function TouchControls() {
       {!driving ? (
         <>
           <div ref={base} className="absolute left-4 bottom-4 w-36 h-36 rounded-full border-2 border-white/40 bg-[#071b1d]/50 pointer-events-auto touch-none"
-            onPointerDown={(e) => { stickId.current = e.pointerId; (e.target as Element).setPointerCapture(e.pointerId); stickMove(e); }} onPointerMove={stickMove} onPointerUp={stickEnd} onPointerCancel={stickEnd} role="application" aria-label="Joystick de movimiento">
+            onPointerDown={(e) => { if (stickId.current !== null) return; stickId.current = e.pointerId; (e.target as Element).setPointerCapture(e.pointerId); stickMove(e); }} onPointerMove={stickMove} onPointerUp={stickEnd} onPointerCancel={stickEnd} onLostPointerCapture={stickEnd} role="application" aria-label="Joystick de movimiento">
             <div className="absolute w-14 h-14 rounded-full bg-[#50C8C3]/90 border-2 border-white" style={{ left: `calc(50% - 28px + ${stick.x * 40}px)`, top: `calc(50% - 28px - ${stick.y * 40}px)` }} />
           </div>
           <div className="absolute right-4 bottom-4 flex flex-col items-end gap-3">
             <div className="flex gap-3">
               <button className={`${btn} w-16 h-16 text-sm`} onClick={() => { const v = !run; setRun(v); const i = inp(); if (i) i.touchRun = v; }} aria-pressed={run} style={run ? { background: '#E8B763', color: '#122D30' } : undefined}>Correr</button>
-              <button className={`${btn} w-16 h-16 text-sm ${hud.promptKey === 'F' && hud.prompt ? 'ring-4 ring-[#E8B763]' : ''}`} onClick={() => inp()?.pulse('board')}>Subir</button>
             </div>
             <button className={`${btn} w-24 h-24 text-lg ${hud.prompt && hud.promptKey === 'E' ? 'bg-[#E8B763] !text-[#122D30]' : ''}`} onClick={() => inp()?.pulse('interact')}>Usar</button>
           </div>

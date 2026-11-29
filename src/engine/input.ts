@@ -71,6 +71,8 @@ export class Input {
   };
   private blur = () => {
     this.keys.clear();
+    this.stick.x = this.stick.y = 0;
+    this.look.x = this.look.y = 0;
     this.dragging = false;
   };
 
@@ -108,6 +110,7 @@ export class Input {
       this.keys.clear();
       this.stick.x = this.stick.y = 0;
       this.touchThrottle = this.touchBrake = 0;
+      this.look.x = this.look.y = 0;
       this.dragging = false;
     }
   }

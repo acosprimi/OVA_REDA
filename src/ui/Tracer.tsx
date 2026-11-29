@@ -13,7 +13,7 @@ import { DAYS_SHORT } from '../data/riverData';
 import { getState, recordTracerAnswer, say, useStore } from '../core/state';
 import { setMech, useMech } from '../core/mech';
 import { requestHelp } from '../core/mediator';
-import { game } from '../game/game';
+import { game } from '../game/session';
 import { useHud } from '../game/hud';
 import { isTouchDevice } from '../core/config';
 import { Btn, Icon } from './components';

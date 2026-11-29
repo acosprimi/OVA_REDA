@@ -11,7 +11,17 @@ if (!existsSync(html) || !existsSync(sw)) {
   process.exit(0);
 }
 const id = createHash('sha256').update(readFileSync(html)).digest('hex').slice(0, 12);
-const src = readFileSync(sw, 'utf8');
+const manifest = JSON.parse(readFileSync(join(dist, '.vite', 'manifest.json'), 'utf8'));
+const shell = new Set();
+function addStatic(key) {
+  const chunk = manifest[key];
+  if (shell.has(chunk.file)) return;
+  shell.add(chunk.file);
+  for (const css of chunk.css ?? []) shell.add(css);
+  for (const dependency of chunk.imports ?? []) addStatic(dependency);
+}
+addStatic('index.html');
+const src = readFileSync(sw, 'utf8').replace('/*__SHELL__*/', [...shell].map(file => JSON.stringify(file) + ',').join(''));
 if (!src.includes('__BUILD_ID__')) {
   console.warn('stamp-sw: sw.js ya tiene versión asignada.');
   process.exit(0);

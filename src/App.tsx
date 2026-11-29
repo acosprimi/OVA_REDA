@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { DEBUG, clearScreens, getState, patchProgress, resetProgress, setState, updateSettings, useStore } from './core/state';
-import { Game, setGame, game } from './game/game';
+import { game, setGame } from './game/session';
 import { audio } from './audio/audio';
 import { resolveQuality } from './core/config';
 import { Credits, ExpeditionMap, Help, Hub, Journal, Loading, PauseMenu, Settings } from './ui/Screens';
@@ -22,15 +22,6 @@ import type { LevelId } from './data/station7';
 import { voice } from './audio/voice';
 import { syncVoice } from './core/state';
 import { SubtitleBar } from './ui/Voice';
-
-function hasWebGL() {
-  try {
-    const c = document.createElement('canvas');
-    return !!(c.getContext('webgl2') || c.getContext('webgl'));
-  } catch {
-    return false;
-  }
-}
 
 function PanelHost({ id }: { id: string }) {
   const [base, arg] = id.split(':');
@@ -68,7 +59,6 @@ export default function App() {
   const busy = useRef(false);
 
   useEffect(() => {
-    setState({ webgl: hasWebGL() });
     syncVoice();
     try { if (!localStorage.getItem(DEBUG ? 'sinuquest.debug.settings.v1' : 'sinuquest.settings.v1')) updateSettings({ reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches }); } catch { /* almacenamiento no disponible */ }
     // V4 · el service worker solo se registra en producción (HTTPS/localhost); en desarrollo se elimina para no servir copias viejas.
@@ -105,9 +95,15 @@ export default function App() {
       } }
     else patchProgress(() => ({ started: true }));
     try {
+      if (getState().settings.accessible2D) {
+        game?.destroy(); setGame(null);
+        setState({ screen: 'hub', mode: 'menu' });
+        return;
+      }
       if (!game) {
         setState({ mode: 'loading', loading: { pct: 0, label: 'Iniciando' }, screen: null });
-        const g = new Game();
+        const { Game } = await import('./game/game');
+        const g = new Game('pedestrian');
         await g.init(canvasRef.current!, (pct, label) => setState({ loading: { pct, label } }));
         setGame(g);
         if (DEBUG) (window as unknown as { __sq: unknown }).__sq = { game: g, getState, setState };

@@ -5,7 +5,7 @@ import { markDone, recordCheck, useStore, say, getState, isDone, STATION_ITEMS, 
 import { audio } from '../../audio/audio';
 import { useFocus } from '../../core/mech';
 import { Btn, Feedback, Hints, Shell, Stepper, Icon, useDone } from '../components';
-import { game } from '../../game/game';
+import { game } from '../../game/session';
 
 function Column({ cm, label, tone }: { cm: number; label: string; tone: string }) {
   const H = 190;

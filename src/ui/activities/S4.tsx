@@ -5,7 +5,7 @@ import { TracerSim } from '../Tracer';
 import { dataPlan } from '../../data/tracer';
 import { audio } from '../../audio/audio';
 import { Btn, Choice, Feedback, Hints, Icon, LineGraph, Shell, StatsTable } from '../components';
-import { game } from '../../game/game';
+import { game } from '../../game/session';
 import { setMech, useFocus, useMech } from '../../core/mech';
 import { stepValves } from '../../core/lab';
 

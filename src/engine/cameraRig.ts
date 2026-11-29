@@ -21,6 +21,8 @@ export class CameraRig {
   mode: 'first' | 'third' = 'third';
   private curDist = 4;
   private idle = 0;
+  private orbitTarget = new THREE.Vector3();
+  private resetTarget = true;
   private tmp = new THREE.Vector3();
 
   look(dx: number, dy: number) {
@@ -32,6 +34,7 @@ export class CameraRig {
   snap(yaw: number) {
     this.yaw = yaw;
     this.curDist = 2;
+    this.resetTarget = true;
   }
 
   update(dt: number, cam: THREE.PerspectiveCamera, focus: THREE.Vector3, o: RigOpts) {
@@ -50,6 +53,11 @@ export class CameraRig {
       return;
     }
     const target = new THREE.Vector3(focus.x, focus.y + o.head, focus.z);
+    // Objetivo orbital de Sketchbook con seguimiento independiente de los fps.
+    if (this.resetTarget || this.orbitTarget.distanceToSquared(target) > 16 || o.reduce) this.orbitTarget.copy(target);
+    else this.orbitTarget.lerp(target, 1 - Math.exp(-18 * dt));
+    this.resetTarget = false;
+    target.copy(this.orbitTarget);
     const cp = Math.cos(this.pitch);
     const dir = new THREE.Vector3(-sy * cp, Math.sin(this.pitch), -cy * cp);
     let allowed = o.dist;

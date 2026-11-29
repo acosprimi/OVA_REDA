@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as THREE from 'three';
 import { Engine } from '../engine/engine';
 import { Input } from '../engine/input';
+import { Pedestrian } from '../engine/pedestrian';
 import { CameraRig } from '../engine/cameraRig';
 import { Collision } from '../engine/collision';
 import { angleDiff, damp, disposeTree, smooth } from '../engine/kit';
@@ -34,7 +35,7 @@ import { pushHud } from './hud';
 import { voice, getVoiceSnapshot } from '../audio/voice';
 import { NavGrid, pathLength, pointAhead, projectOnPath, type P2 } from '../engine/nav';
 import { RouteVisual } from '../world/route';
-import { MIRADOR, miradorFx } from '../world/stations/mirador';
+import { MIRADOR, miradorFx, baseFloor } from '../world/stations/mirador';
 import type { Gesture } from '../world/hero';
 import { STATION_INTRO, TUTORIAL, WELCOME_BACK } from '../core/narration';
 
@@ -64,6 +65,13 @@ interface Drv {
 
 
 export class Game {
+  // La API clásica sigue disponible para los consumidores y pruebas del motor V6.
+  constructor(readonly expedition: 'classic' | 'pedestrian' = 'classic') {}
+  private pedestrian = new Pedestrian();
+  private floor = (x: number, z: number) => {
+    const k = getState().station;
+    return k === 0 ? baseFloor(x, z, ST[0].y) : stDef(k).y;
+  };
   engine!: Engine;
   input = new Input();
   rig = new CameraRig();
@@ -89,6 +97,7 @@ export class Game {
   ride: Drv | null = null;
   rideInfo: { src: RideSource } | null = null;
   private trAuto = false;
+  private traceSeatElapsed = 0;
   private lastDay: number | null = null;
   rideParent: THREE.Object3D | null = null;
   private zoneTimer = 0;
@@ -177,13 +186,13 @@ export class Game {
     sc.add(this.sky);
     await set(26, 'Modelando terreno y sabana');
     this.buildWorldParts();
-    await set(48, 'Trazando vía ferroviaria y circuito de datos');
+    await set(48, 'Preparando instrumentos y circuito de datos');
     this.mt = this.mt ?? buildMainTrack();
     this.mainCircuit = new DataCircuit({ levels: [...OFFICIAL_CM], postDepth: 6, labels: 'day' });
     this.mainCircuit.group.position.set(CIRCUIT.x0, CIRCUIT.yBase, CIRCUIT.z);
     sc.add(this.mainCircuit.group);
     this.applyMainReveal(true);
-    await set(62, 'Construyendo investigador, vagoneta y dron');
+    await set(62, 'Cargando a Ribera y SINU-01');
     const avatarUrl = new URL('../assets/ribera.glb', import.meta.url);
     try {
       const response = await fetch(avatarUrl);
@@ -191,12 +200,13 @@ export class Game {
       const avatar = await new GLTFLoader().parseAsync(await response.arrayBuffer(), '');
       this.ch = buildCharacter(avatar.scene, avatar.animations);
     } catch (error) {
+      if (this.expedition === 'pedestrian') { this.input.detach(); this.engine.dispose(); throw error; }
       console.warn('No se pudo cargar a Ribera', error);
       this.ch = buildCharacter();
     }
     sc.add(this.ch.root);
     this.cart = buildCart();
-    sc.add(this.cart.root);
+    if (this.expedition === 'classic') sc.add(this.cart.root);
     this.drone = buildDrone();
     sc.add(this.drone.root);
     this.route = new RouteVisual();
@@ -251,8 +261,10 @@ export class Game {
     this.river = buildRiver(this.q);
     sc.add(this.river.mesh);
     this.mt = this.mt ?? buildMainTrack();
-    this.trackVis = buildTrackVisual(this.mt, this.q.shadows);
-    sc.add(this.trackVis);
+    if (this.expedition === 'classic') {
+      this.trackVis = buildTrackVisual(this.mt, this.q.shadows);
+      sc.add(this.trackVis);
+    }
   }
 
   /** Cambio de calidad en caliente: reconstruye lo dependiente de la calidad y libera lo anterior. */
@@ -282,8 +294,8 @@ export class Game {
     if (this.q.id === 'light') return;
     if (s.quality === 'auto') {
       this.setQuality('light');
-      setState({ perfNote: 'Se detectó bajo rendimiento: se activó el modo ligero automáticamente.' });
-    } else setState({ perfNote: 'Rendimiento bajo detectado. Puedes cambiar al modo ligero en Configuración.' });
+      setState({ perfNote: 'Se detectó bajo rendimiento: se activó el modo Medio automáticamente.' });
+    } else setState({ perfNote: 'Rendimiento bajo detectado. Puedes cambiar al modo Medio en Configuración.' });
   }
 
   private onVis = () => {
@@ -312,6 +324,10 @@ export class Game {
         const station = BUILDERS[i](this.ctx);
         const scenery = i < 6 ? buildZoneScenery(i, this.q) : EMPTY_FAUNA();
         this.engine.scene.add(station.group, scenery.group);
+        if (i === 0 && this.q.id === 'high' && this.expedition === 'pedestrian') {
+          void import('../world/miradorNature').then(({ addRiverbank }) => addRiverbank(station.group))
+            .catch(error => console.error('Vegetación del mirador', error));
+        }
         this.zones.set(i, { st: station, sc: scenery });
         changed = true;
       } else if (has && (d > 240 || !allowed)) {
@@ -448,6 +464,7 @@ export class Game {
     this.main.v = 0;
     this.pos.set(st.cx, st.y, st.cz + 6);
     this.heading = 0;
+    this.pedestrian.reset(this.heading);
     this.ch.root.removeFromParent();
     this.engine.scene.add(this.ch.root);
     this.rig.snap(0);
@@ -507,6 +524,7 @@ export class Game {
   }
 
   board() {
+    if (this.expedition === 'pedestrian') return;
     const s = getState();
     const k = s.station;
     const p = s.progress;
@@ -543,6 +561,7 @@ export class Game {
     this.engine.scene.add(this.ch.root);
     this.pos.set(st.cx, st.y, st.cz + 6);
     this.heading = Math.PI;
+    this.pedestrian.reset(this.heading);
     this.rig.snap(0);
     this.activateStation(stationIdx);
     patchProgress(() => ({ station: stationIdx }));
@@ -567,7 +586,14 @@ export class Game {
     this.engine.scene.add(cart);
     cart.position.copy(wp);
     this.ride = d;
-    this.ch.root.visible = false;
+    this.traceSeatElapsed = 0;
+    if (this.expedition === 'pedestrian') {
+      // Ribera solo aparece a escala de la maqueta durante un trazado matemático.
+      cart.add(this.ch.root);
+      this.ch.root.position.set(0, 0.78, -0.25);
+      this.ch.root.rotation.set(0, 0, 0);
+    }
+    this.ch.root.visible = this.expedition === 'pedestrian';
     audio.sfx('board');
     this.rig.snap(Math.PI / 2);
     this.rig.pitch = 0.3;
@@ -577,6 +603,12 @@ export class Game {
   private endRideInternal() {
     if (!this.ride) return;
     const o = this.ride.obj;
+    if (this.ch.root.parent === o) {
+      this.engine.scene.add(this.ch.root);
+      this.ch.root.position.copy(this.pos);
+      this.ch.root.rotation.y = this.heading;
+      this.pedestrian.reset(this.heading);
+    }
     o.userData.riding = false;
     if (this.rideParent) this.rideParent.add(o);
     this.ride = null;
@@ -637,7 +669,7 @@ export class Game {
     else this.updateIdle(dt);
 
     // personaje visible solo en tercera persona
-    this.ch.root.visible = (this.rig.mode === 'third' || mode === 'intro') && !this.ride;
+    this.ch.root.visible = (this.rig.mode === 'third' || mode === 'intro') && (!this.ride || this.expedition === 'pedestrian');
     this.placeCart(this.ride ?? this.main, dt);
     this.updateTutorial();
     this.updateRoute(dt, t);
@@ -747,36 +779,16 @@ export class Game {
   }
 
   private updateWalking(dt: number) {
-    this.updateCartBox(true);
+    this.updateCartBox(this.expedition === 'classic');
     if (this.act) { this.updateAct(dt); return; }
     const inp = this.input;
     const look = inp.consumeLook();
     this.rig.look(look.x, look.y);
     const mv = inp.moveVec();
-    const len = Math.hypot(mv.x, mv.y);
-    const yaw = this.rig.yaw;
-    const fx = Math.sin(yaw);
-    const fz = Math.cos(yaw);
-    const rx = -Math.cos(yaw);
-    const rz = Math.sin(yaw);
-    let pose: 'idle' | 'walk' | 'run' = 'idle';
-    let sp = 0;
-    if (len > 0.08) {
-      const running = inp.run;
-      sp = (running ? 6.4 : 3.3) * Math.min(1, len);
-      if (running) inp.used.run = true;
-      const dx = fx * mv.y + rx * mv.x;
-      const dz = fz * mv.y + rz * mv.x;
-      const l = Math.hypot(dx, dz) || 1;
-      this.pos.x += (dx / l) * sp * dt;
-      this.pos.z += (dz / l) * sp * dt;
-      const target = Math.atan2(dx, dz);
-      if (this.rig.mode === 'third') this.heading += angleDiff(this.heading, target) * (1 - Math.exp(-12 * dt));
-      pose = running ? 'run' : 'walk';
-    }
-    if (this.rig.mode === 'first') this.heading += angleDiff(this.heading, yaw) * (1 - Math.exp(-14 * dt));
-    this.col.resolve(this.pos, 0.5);
-    this.pos.y = stDef(getState().station).y;
+    this.heading = this.pedestrian.update(dt, this.pos, mv, this.rig.yaw, inp.run, this.rig.mode === 'first', this.col, this.floor);
+    const sp = this.pedestrian.speed;
+    const pose = sp < 0.1 ? 'idle' : sp > 3.6 ? 'run' : 'walk';
+    if (pose === 'run') inp.used.run = true;
     this.ch.root.position.copy(this.pos);
     this.ch.root.rotation.y = this.heading;
     const turnRate = dt > 0 ? angleDiff(this.prevHeading, this.heading) / dt : 0;
@@ -790,7 +802,7 @@ export class Game {
     const k = getState().station;
     const near = this.nearestInteractable();
     const cp = this.cart.root.position;
-    const cartNear = Math.hypot(cp.x - this.pos.x, cp.z - this.pos.z) < 6.2;
+    const cartNear = this.expedition === 'classic' && Math.hypot(cp.x - this.pos.x, cp.z - this.pos.z) < 6.2;
     let prompt: string | null = null;
     let key = 'E';
     if (near) prompt = near.label;
@@ -852,10 +864,10 @@ export class Game {
     if (nextId === 'cam') u.cam = false;
     if (nextId === 'drive') { u.throttle = false; u.brake = false; }
     if (nextId === 'use') this.tutUsed = false;
-    if (nxt >= TUT_STEPS) {
+    if (nxt >= (this.expedition === 'pedestrian' ? 7 : TUT_STEPS)) {
       patchProgress(() => ({ tutorialDone: true }));
       setState({ tutorialStep: TUT_STEPS });
-      say('Tutorial completo. Ya sabes caminar, mirar, usar instrumentos, seguir la ruta y conducir. ¡Adelante!', { topic: 'tutorial' });
+      say('Tutorial completo. Ya sabes caminar, mirar, usar instrumentos, seguir la ruta. ¡Adelante!', { topic: 'tutorial' });
     } else setState({ tutorialStep: nxt });
   }
 
@@ -871,7 +883,7 @@ export class Game {
       eye: driving ? (this.ride ? 0.6 : 2.0) : 1.62,
       dist: driving ? (this.ride ? 3.2 : 7.2) : 4.1,
       collision: driving ? null : this.camCol,
-      ground: terrainHeight,
+      ground: (x, z) => Math.max(terrainHeight(x, z), this.floor(x, z) ?? -Infinity),
       base: driving ? o.obj.position.y : stDef(st).y,
       autoYaw: driving ? o.yaw : null,
       reduce: getState().settings.reducedMotion,
@@ -1046,8 +1058,10 @@ export class Game {
       lockedMsg: !d.ride && dockedAt >= 0 && !canLeave && Math.abs(d.v) < 0.05 && a < 5 ? 'Completa esta estación para abrir la salida.' : null,
     });
     this.followCamera(dt);
-    // el personaje sentado
-    this.ch.pose('sit', dt, 0);
+    if (d.ride && this.expedition === 'pedestrian' && this.traceSeatElapsed < 0.8) {
+      this.traceSeatElapsed += dt;
+      this.ch.pose('board', dt, 0, Math.min(1, this.traceSeatElapsed / 0.8));
+    } else this.ch.pose('sit', dt, 0);
   }
 
   /* ------------------------------ V4 · Trazador de funciones ------------------------------ */
@@ -1246,7 +1260,8 @@ export class Game {
     this.travelTo(0, true);
     voice.clear();
     this.pos.set(MIRADOR.spawn.x, st.y, MIRADOR.spawn.z - 5.2);
-    this.heading = Math.PI; // mira al norte: río e instrumento
+    this.heading = Math.PI;
+    this.pedestrian.reset(this.heading); // mira al norte: río e instrumento
     this.rig.snap(Math.PI);
     this.ch.root.position.copy(this.pos);
     this.ch.root.rotation.y = this.heading;
@@ -1343,6 +1358,7 @@ export class Game {
     pushHud({ introScene: 0 }, true);
     this.pos.set(MIRADOR.spawn.x + 4.5, ST[0].y, MIRADOR.spawn.z + 1.8);
     this.heading = Math.PI;
+    this.pedestrian.reset(this.heading);
     this.resetNav();
     patchProgress(() => ({ introDone: true }));
     this.intro.add(0);
@@ -1414,7 +1430,7 @@ export class Game {
       const it = z.st.interactables.find((i) => i.id === 'mirador');
       if (it) return { id: it.id, label: it.label, pos: it.pos, r: it.r, cartDist: false };
     }
-    if (k < 5 && stationComplete(p, k)) {
+    if (this.expedition === 'classic' && k < 5 && stationComplete(p, k)) {
       const cp = this.cart.root.position;
       return { id: 'cart', label: 'Vagoneta', pos: new THREE.Vector3(cp.x, ST[k].y, ST[k].cz + 3.2), r: 5.6, cartDist: true };
     }
@@ -1434,7 +1450,7 @@ export class Game {
     const key = `${k}|${Math.round(cp.x)}|${z.st.colliders.length}`;
     if (this.navGrid?.key === key) return this.navGrid.grid;
     const boxes = [...z.st.colliders];
-    boxes.push({ minx: cp.x - 1.9, maxx: cp.x + 1.9, minz: cp.z - 1.1, maxz: cp.z + 1.1 });
+    if (this.expedition === 'classic') boxes.push({ minx: cp.x - 1.9, maxx: cp.x + 1.9, minz: cp.z - 1.1, maxz: cp.z + 1.1 });
     const grid = new NavGrid(z.st.bounds, boxes, 0.62, 0.5);
     this.navGrid = { key, grid };
     return grid;
@@ -1574,8 +1590,19 @@ export class Game {
       // la cinta se recorta detrás del jugador
       if (this.navLastBuild.distanceToSquared(this.tmpV.set(me.x, 0, me.z)) > 0.25 || need) {
         this.navLastBuild.set(me.x, 0, me.z);
-        const rest = this.navPts.slice(pr.index + 1).map((q) => new THREE.Vector3(q.x, y, q.z));
-        this.route.setPath([new THREE.Vector3(me.x, y, me.z), ...rest]);
+        const path = [new THREE.Vector3(me.x, y, me.z)];
+        let previous = me;
+        for (const point of this.navPts.slice(pr.index + 1)) {
+          const steps = Math.max(1, Math.ceil(Math.hypot(point.x - previous.x, point.z - previous.z) / 1.5));
+          for (let i = 1; i <= steps; i++) {
+            const x = previous.x + (point.x - previous.x) * i / steps;
+            const z = previous.z + (point.z - previous.z) * i / steps;
+            path.push(new THREE.Vector3(x, (this.floor(x, z) ?? stDef(k).y) + 0.10, z));
+          }
+          previous = point;
+        }
+        path[0].y = this.pos.y + 0.10;
+        this.route.setPath(path);
       }
       this.route.setMarker(obj.cartDist ? this.cart.root.position.clone().setY(ST[k].y) : obj.pos, obj.label, 4);
       this.route.setVisible(true);
@@ -1603,6 +1630,10 @@ export class Game {
   }
 
   destroy() {
+    if (this.introRun) this.introRun.cancelled = true;
+    this.introWait?.res();
+    this.introWait = this.introRun = null;
+    this.endRideInternal();
     saveNow();
     this.unsub?.();
     document.removeEventListener('visibilitychange', this.onVis);
@@ -1626,7 +1657,4 @@ export class Game {
 }
 
 export const ZONES_X = ZONE_X;
-export let game: Game | null = null;
-export function setGame(g: Game | null) {
-  game = g;
-}
+export { game, setGame } from './session';

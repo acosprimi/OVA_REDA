@@ -5,11 +5,11 @@ import { DAYS, OFFICIAL_CM, REFERENCES, SIM_NOTICE, fmtM } from '../data/riverDa
 import {
   DEBUG, patchProgress, diagnosticDone, JOURNAL, STATION_ITEMS, canOpenPanel, closeScreen, s7Open, computeReport, getState, isDone, openPanel, openScreen, setState, stationComplete, updateSettings, useStore, GRADED, resetProgress, clearScreens, saveNow, say,
 } from '../core/state';
-import { STATION_NAMES, stationName } from '../world/layout';
+import { STATION_NAMES, stationName } from '../data/stations';
 import { LEVELS7, S7_REQUIRES, levelDone, s7Summary } from '../data/station7';
 import { closure } from '../data/pedagogy';
 import { audio } from '../audio/audio';
-import { game } from '../game/game';
+import { game, setGame } from '../game/session';
 import { resolveQuality } from '../core/config';
 import { Btn, Icon, LineGraph } from './components';
 import { useHud } from '../game/hud';
@@ -43,7 +43,7 @@ export function Loading() {
         <h2 className="text-3xl font-black">Preparando la expedición</h2>
         <div className="h-4 rounded-full bg-white/15 overflow-hidden" role="progressbar" aria-valuenow={Math.round(l.pct)} aria-valuemin={0} aria-valuemax={100}><div className="h-full bg-gradient-to-r from-[#50C8C3] to-[#E8B763] transition-all" style={{ width: `${l.pct}%` }} /></div>
         <p className="tabular-nums">{Math.round(l.pct)}% · {l.label}</p>
-        <p className="text-sm text-[#F3EEE0]/70">Los modelos 3D se generan por código en tu dispositivo; no se descarga nada más.</p>
+        <p className="text-sm text-[#F3EEE0]/70">Preparando el paisaje, los instrumentos y el modelo de Ribera.</p>
       </div>
     </div>
   );
@@ -92,8 +92,18 @@ export function Settings() {
   return (
     <ScreenShell title="Configuración">
       <section className="space-y-2"><H>Gráficos</H>
-        <Seg value={s.quality} onPick={(k) => { set({ quality: k as typeof s.quality }); game?.setQuality(resolveQuality(k as typeof s.quality)); }} items={[['auto', 'Automática'], ['high', 'Altos'], ['light', 'Modo ligero']]} />
-        <p className="text-sm text-[#F3EEE0]/75">El modo ligero reduce vegetación, sombras, agua y resolución, pero conserva todas las estaciones y actividades.</p>
+        <Seg value={s.accessible2D ? 'low' : s.quality} onPick={(k) => {
+          if (k === 'low') {
+            set({ accessible2D: true });
+            game?.destroy(); setGame(null);
+            clearScreens(); setState({ mode: 'menu', screen: 'hub', panel: null });
+          } else {
+            const quality = k as typeof s.quality;
+            set({ accessible2D: false, quality });
+            game?.setQuality(resolveQuality(quality));
+          }
+        }} items={[[ 'auto', 'Automática' ], ['high', 'Alto'], ['light', 'Medio'], ['low', 'Bajo · 2D']]} />
+        <p className="text-sm text-[#F3EEE0]/75">Alto añade vegetación al mirador. Medio utiliza el paisaje de Sinú Quest. Bajo abre las actividades en dos dimensiones.</p>
       </section>
       <section className="space-y-2"><H>Sonido · canales independientes</H><Slider label="Música" k="music" /><Slider label="Ambiente" k="ambience" /><Slider label="Efectos" k="sfx" /><Slider label="Volumen de la voz" k="voiceVolume" />
         <p className="text-sm text-[#F3EEE0]/70">Todos los sonidos se sintetizan en tu dispositivo; no se descargan archivos de audio.</p></section>
@@ -234,7 +244,7 @@ export function Credits() {
     <ScreenShell title="Créditos y ficha educativa" wide>
       <dl className="text-[15px]">
         {row('Título', 'Aprendiendo a interpretar los niveles del río Sinú')}
-        {row('Videojuego', 'Sinú Quest: La ruta de los datos · versión 5.1')}
+        {row('Videojuego', 'Sinú Quest: La ruta de los datos · V7 · prototipo del mirador')}
         {row('Autor', 'Acosprimi Polo Romero')}
         {row('Universidad', 'Universidad de Córdoba')}
         {row('Programa', 'Licenciatura en Informática')}
@@ -273,8 +283,8 @@ export function Help() {
     <ScreenShell title="SINU-01 · Ayuda y controles">
       <p>Estación actual: <strong>{stationName(k)}</strong>. Actividades pendientes aquí: <strong>{pend}</strong>. Busca los marcadores flotantes (octaedro ámbar = pendiente, anillo verde = completado).</p>
       <div className="grid sm:grid-cols-2 gap-3 text-sm">
-        <div className="rounded-xl bg-black/25 p-3"><h3 className="font-bold text-[#E8B763]">Teclado y ratón</h3><ul className="space-y-1"><li><kbd>WASD</kbd>/flechas moverse · <kbd>Shift</kbd> correr</li><li><kbd>R</kbd> mostrar el camino · <kbd>J</kbd> diario</li><li>Ratón: mantén pulsado y arrastra para orientar la cámara (doble clic: mirar sin pulsar; Esc libera el puntero)</li><li><kbd>E</kbd> interactuar · <kbd>F</kbd> subir/bajar · <kbd>C</kbd> cámara</li><li>Conducir: <kbd>W</kbd> acelera, <kbd>S</kbd> frena y retrocede al detenerse</li><li><kbd>Esc</kbd> pausa · <kbd>H</kbd> ayuda</li></ul></div>
-        <div className="rounded-xl bg-black/25 p-3"><h3 className="font-bold text-[#E8B763]">Pantalla táctil</h3><ul className="space-y-1"><li>Joystick: moverse · botón Correr</li><li>Deslizar sobre la escena: cámara</li><li>Botones: Interactuar, Subir/Bajar, Cámara, Pausa</li><li>Conducción: Acelerar / Frenar / Automático</li></ul></div>
+        <div className="rounded-xl bg-black/25 p-3"><h3 className="font-bold text-[#E8B763]">Teclado y ratón</h3><ul className="space-y-1"><li><kbd>WASD</kbd>/flechas moverse · <kbd>Shift</kbd> correr</li><li><kbd>R</kbd> mostrar el camino · <kbd>J</kbd> diario</li><li>Ratón: mantén pulsado y arrastra para orientar la cámara (doble clic: mirar sin pulsar; Esc libera el puntero)</li><li><kbd>E</kbd> interactuar · <kbd>F</kbd> salir del trazador · <kbd>C</kbd> cámara</li><li>Conducir: <kbd>W</kbd> acelera, <kbd>S</kbd> frena y retrocede al detenerse</li><li><kbd>Esc</kbd> pausa · <kbd>H</kbd> ayuda</li></ul></div>
+        <div className="rounded-xl bg-black/25 p-3"><h3 className="font-bold text-[#E8B763]">Pantalla táctil</h3><ul className="space-y-1"><li>Joystick: moverse · botón Correr</li><li>Deslizar sobre la escena: cámara</li><li>Toca Usar cerca de un instrumento. Cám. alterna entre primera y tercera persona.</li><li>Trazador matemático: acelerar, frenar o avanzar automáticamente.</li></ul></div>
       </div>
       <p className="text-sm">Las pistas de cada actividad se piden dentro del panel con «Pedir pista». Puedes repetir cualquier estación completada desde el mapa.</p>
       <Btn onClick={() => openScreen('settings')}>Abrir ajustes</Btn>

@@ -104,7 +104,7 @@ export class Engine {
   private loop = (now: number) => {
     if (!this.running) return;
     this.raf = requestAnimationFrame(this.loop);
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    const dt = Math.min(0.25, (now - this.last) / 1000);
     this.last = now;
     this.time += dt;
     for (const u of this.updaters) u(dt, this.time);

@@ -1,0 +1,138 @@
+[
+  {
+    "x": -84.06499072071955,
+    "y": 1.5,
+    "z": -9.7,
+    "yaw": 3.141592653589793,
+    "mode": "walking",
+    "panel": null,
+    "discoveries": [],
+    "clip": "footL",
+    "quality": "high",
+    "nature": true
+  },
+  {
+    "x": -84.06500000000001,
+    "y": 1.5,
+    "z": -18.66496994133794,
+    "yaw": 3.141592653589793,
+    "mode": "walking",
+    "panel": null,
+    "discoveries": [],
+    "clip": "footL",
+    "quality": "high",
+    "nature": true
+  },
+  {
+    "x": -84.06500000000001,
+    "y": 1.5,
+    "z": -16.24503005860722,
+    "yaw": 3.141592653589793,
+    "mode": "walking",
+    "panel": null,
+    "discoveries": [
+      "registros"
+    ],
+    "clip": "footL",
+    "quality": "high",
+    "nature": true
+  },
+  {
+    "x": -59.74501339755619,
+    "y": 1.5,
+    "z": -16.245000000000005,
+    "yaw": 3.141592653589793,
+    "mode": "walking",
+    "panel": null,
+    "discoveries": [
+      "registros"
+    ],
+    "clip": "footL",
+    "quality": "high",
+    "nature": true
+  },
+  {
+    "x": -59.74499999999971,
+    "y": 2.1,
+    "z": 0.41987107607236546,
+    "yaw": 3.141592653589793,
+    "mode": "walking",
+    "panel": null,
+    "discoveries": [
+      "registros"
+    ],
+    "clip": "footL",
+    "quality": "high",
+    "nature": true
+  },
+  {
+    "x": -59.74499999999971,
+    "y": 1.5,
+    "z": 11.199278406377893,
+    "yaw": 3.141592653589793,
+    "mode": "walking",
+    "panel": null,
+    "discoveries": [
+      "registros"
+    ],
+    "clip": "footL",
+    "quality": "high",
+    "nature": true
+  },
+  {
+    "x": -19.105000153028794,
+    "y": 1.5,
+    "z": 11.199999999999937,
+    "yaw": 3.141592653589793,
+    "mode": "walking",
+    "panel": null,
+    "discoveries": [
+      "registros"
+    ],
+    "clip": "footL",
+    "quality": "high",
+    "nature": true
+  },
+  {
+    "x": -19.104999999999492,
+    "y": 1.5,
+    "z": 7.405096480108298,
+    "yaw": 3.141592653589793,
+    "mode": "walking",
+    "panel": null,
+    "discoveries": [
+      "registros"
+    ],
+    "clip": "footL",
+    "quality": "high",
+    "nature": true
+  },
+  {
+    "x": -6.675072150385692,
+    "y": 1.5,
+    "z": 7.404999999999939,
+    "yaw": 3.141592653589793,
+    "mode": "walking",
+    "panel": null,
+    "discoveries": [
+      "registros"
+    ],
+    "clip": "footL",
+    "quality": "high",
+    "nature": true
+  },
+  {
+    "x": -6.674999999999538,
+    "y": 1.5,
+    "z": 9.274946081896589,
+    "yaw": 3.141592653589793,
+    "mode": "walking",
+    "panel": null,
+    "discoveries": [
+      "registros"
+    ],
+    "clip": "footL",
+    "quality": "high",
+    "nature": true
+  }
+]

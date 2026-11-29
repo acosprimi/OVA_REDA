@@ -1,7 +1,7 @@
 import { useHud } from '../game/hud';
 import { useSyncExternalStore } from 'react';
 import { getVoiceSnapshot, voice, voiceSubscribe } from '../audio/voice';
-import { game } from '../game/game';
+import { game } from '../game/session';
 import { updateSettings, useStore } from '../core/state';
 import { Icon } from './components';
 
